@@ -197,6 +197,7 @@ Child AGENTS.md files own domain-specific local rules. Read the applicable one b
 - [`agent-skills/AGENTS.md`](agent-skills/AGENTS.md) — `do-recall-*` Agent Skill definitions
 - [`hosts/plugins/AGENTS.md`](hosts/plugins/AGENTS.md) — per-host native plugin manifests, MCP registration, and generated skill payloads
 - [`hosts/opencode/AGENTS.md`](hosts/opencode/AGENTS.md) — OpenCode adapter plugins, their shared helpers, and the runtime contract they must satisfy
+- [`hosts/tui/AGENTS.md`](hosts/tui/AGENTS.md) — optional Go Bubble Tea TUI for LoA; talks to the CLI `--json` contract only, never the database
 - [`hosts/jcode/AGENTS.md`](hosts/jcode/AGENTS.md) — Jcode capture helper; supplied text only, no private history
 - [`site/AGENTS.md`](site/AGENTS.md) — public website: landing page, build-time docs from `docs/`, isolated npm tooling, Cloudflare Pages
 

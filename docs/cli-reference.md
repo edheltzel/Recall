@@ -112,6 +112,8 @@ recall loa show 1                             # View extract body for entry #1
 recall loa quote 1                            # View raw source messages for entry #1
 ```
 
+`--json` on `loa list`, `loa show`, `loa quote` and `search` emits the stable shapes in [tui-contract](tui-contract.md); the optional Go `recall-tui` in `hosts/tui` (build with `go build`, not installed by default) reads through them.
+
 LoA is the primary knowledge capture mechanism. Raw transcripts are high-noise; Curated LoA entries contain `fabric` Extractor output, message lineage, continuation chains, and project context. Chaining (`-c <id>`) links a new entry to a prior one, forming a thread of related sessions. Automatic-capture LoA is written by session extract, not this command. Extractor config: [architecture](architecture.md#extractor-config).
 
 The omp extension invokes `recall loa omp-end <sessionId>` for [background curation](OMP_INTEGRATION.md#capture-contract).
@@ -179,6 +181,7 @@ Prints one JSON object with `choice` (`keep`, `demote`, or `drop`), `probabiliti
 recall loa list                         # Recent LoA entries
 recall loa show 1                       # Extract body for entry #1
 recall loa quote 1                      # Raw source messages for entry #1
+recall loa list --json                  # Machine-readable; also loa show/quote and search --json
 recall browse                           # Read-only terminal dashboard (plain list when piped)
 recall recent                           # Recent records across all tables
 recall recent decisions                 # Recent decisions only

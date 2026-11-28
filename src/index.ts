@@ -273,8 +273,10 @@ program
   .option('-l, --limit <n>', 'Max results', '20')
   .option('--show-provenance', 'Show provenance for every result (default: only unknown provenance is flagged)')
   .option('--include-duplicates', 'Include records marked as duplicates by recall dedup (hidden by default)')
-  .action((query, options) => {
+  .option('--json', 'Emit results as a JSON array (see docs/tui-contract.md)')
+    .action((query, options) => {
     runSearch(query, {
+      json: options.json,
       project: options.project,
       table: options.table,
       biasType: options.biasType,
@@ -388,17 +390,19 @@ loaCmd
 
 loaCmd
   .command('show <id>')
-  .description('Show full LoA extract body')
-  .action((id) => {
-    runLoaShow(parseInt(id, 10));
-    closeDb();
-  });
+    .description('Show full LoA extract body')
+    .option('--json', 'Emit the entry as JSON (see docs/tui-contract.md)')
+    .action((id, options) => {
+      runLoaShow(parseInt(id, 10), options.json);
+      closeDb();
+    });
 
 loaCmd
   .command('quote <id>')
   .description('Show the raw source messages for an LoA entry')
-  .action((id) => {
-    runLoaQuote(parseInt(id, 10));
+  .option('--json', 'Emit entry and messages as JSON (see docs/tui-contract.md)')
+    .action((id, options) => {
+    runLoaQuote(parseInt(id, 10), options.json);
     closeDb();
   });
 
@@ -406,8 +410,9 @@ loaCmd
   .command('list')
   .description('List recent LoA entries')
   .option('-l, --limit <n>', 'Max entries', '10')
-  .action((options) => {
-    runLoaList(parseInt(options.limit, 10));
+  .option('--json', 'Emit entries as a JSON array (see docs/tui-contract.md)')
+    .action((options) => {
+    runLoaList(parseInt(options.limit, 10), options.json);
     closeDb();
   });
 

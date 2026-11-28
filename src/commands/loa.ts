@@ -6,7 +6,7 @@ import { embed, embeddingToBlob, checkEmbeddingService } from '../lib/embeddings
 import { getDb } from '../db/connection.js';
 import { formatMessagesForExtraction, runFabricExtract } from '../lib/extraction.js';
 import { spawn } from 'node:child_process';
-import type { Message } from '../types/index.js';
+import type { LoaEntry, Message } from '../types/index.js';
 import { exclusiveLoaLock, loadOmpLifecycleMessages, OMP_CURATED_DESCRIPTION, ompCuratedSnapshotBehind, ompSnapshotsMatch, releaseLoaLock } from '../../hosts/omp/loa-protocol.js';
 
 interface LoaOptions {
@@ -112,7 +112,7 @@ export async function runLoa(title: string, options: LoaOptions): Promise<void> 
   console.log(preview + (fabricExtract.length > 500 ? '...' : ''));
 }
 
-export function runLoaQuote(loaId: number): void {
+export function runLoaQuote(loaId: number, json = false): void {
   const loa = getLoaEntry(loaId);
 
   if (!loa) {
@@ -130,6 +130,17 @@ export function runLoaQuote(loaId: number): void {
   const present = messages.length;
   const expected = loa.message_count ?? present;
   const pruned = Math.max(0, expected - present);
+
+  if (json) {
+    console.log(JSON.stringify({
+      ...loaRecord(loa),
+      messages_present: present,
+      messages_pruned: pruned,
+      messages: messages.map(m => ({ id: m.id ?? null, role: m.role, timestamp: m.timestamp, content: m.content })),
+    }));
+    return;
+  }
+
   const countLabel = pruned > 0
     ? `Messages: ${present} of ${expected} present (${pruned} pruned)`
     : `Messages: ${present}`;
@@ -147,12 +158,45 @@ export function runLoaQuote(loaId: number): void {
   }
 }
 
-export function runLoaShow(loaId: number): void {
+export interface LoaRecord {
+  id: number | null;
+  title: string;
+  project: string | null;
+  parent_loa_id: number | null;
+  message_count: number;
+  message_range_start: number | null;
+  message_range_end: number | null;
+  tags: string | null;
+  created_at: string | null;
+  body: string;
+}
+
+export function loaRecord(e: LoaEntry): LoaRecord {
+  return {
+    id: e.id ?? null,
+    title: e.title,
+    project: e.project ?? null,
+    parent_loa_id: e.parent_loa_id ?? null,
+    message_count: e.message_count ?? 0,
+    message_range_start: e.message_range_start ?? null,
+    message_range_end: e.message_range_end ?? null,
+    tags: e.tags ?? null,
+    created_at: e.created_at ?? null,
+    body: e.fabric_extract,
+  };
+}
+
+export function runLoaShow(loaId: number, json = false): void {
   const loa = getLoaEntry(loaId);
 
   if (!loa) {
     console.error(`LoA #${loaId} not found`);
     process.exit(1);
+  }
+
+  if (json) {
+    console.log(JSON.stringify(loaRecord(loa)));
+    return;
   }
 
   console.log('Library of Alexandria Entry');
@@ -177,9 +221,14 @@ export function runLoaShow(loaId: number): void {
   console.log(loa.fabric_extract);
 }
 
-export function runLoaList(limit: number = 10): void {
+export function runLoaList(limit: number = 10, json = false): void {
   const { recentLoaEntries } = require('../lib/memory.js');
-  const entries = recentLoaEntries(limit);
+  const entries: LoaEntry[] = recentLoaEntries(limit);
+
+  if (json) {
+    console.log(JSON.stringify(entries.map(loaRecord)));
+    return;
+  }
 
   if (entries.length === 0) {
     console.log('No LoA entries yet. Use "recall loa <title>" to create one.');
