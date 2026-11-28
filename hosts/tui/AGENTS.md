@@ -1,6 +1,6 @@
 # hosts/tui — recall-tui (Go)
 
-Optional Bubble Tea terminal UI for Library of Alexandria entries. Not part of `packaging/install.sh`; `recall browse` stays the zero-dependency dashboard.
+Optional Bubble Tea terminal UI with LoA, Decisions, Learnings, Stats and Doctor tabs (all read-only; only LoA has a write path). Not part of `packaging/install.sh`; `recall browse` stays the zero-dependency dashboard.
 
 ## Local contracts
 
