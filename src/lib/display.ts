@@ -13,8 +13,6 @@ export const accent = paint(36, 39);
 export const warn = paint(33, 39);
 export const bad = paint(31, 39);
 
-export const isTTY = tty;
-
 const RULE = '─';
 
 export function rule(width = 44): string {

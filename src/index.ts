@@ -288,7 +288,7 @@ program
 // recall recent
 program
   .command('recent [table]')
-  .description('Show recent records (messages, decisions, learnings, breadcrumbs, all)')
+  .description('Show recent records (messages, decisions, learnings, breadcrumbs, loa, sessions, docs, telos, all)')
   .option('-p, --project <name>', 'Filter by project')
   .option('-l, --limit <n>', 'Max results', '10')
   .action((table, options) => {

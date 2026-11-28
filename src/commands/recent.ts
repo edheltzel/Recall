@@ -24,6 +24,11 @@ interface TelosRow { id: number; code: string; type: string; title: string; upda
 export function runRecent(table: string | undefined, options: RecentOptions): void {
   const limit = options.limit || 10;
 
+  if ((table === 'docs' || table === 'telos') && options.project) {
+    console.error(`--project does not apply to ${table}: those records are not stored per project.`);
+    process.exit(1);
+  }
+
   if (!table || table === 'all') {
     showRecentAll(limit, options.project);
     return;
@@ -94,6 +99,10 @@ function showRecentAll(limit: number, project?: string): void {
   }
 }
 
+function block(body: string, style: (s: string) => string = (s) => s): void {
+  for (const line of body.trimEnd().split('\n')) print(`  ${style(line)}`);
+}
+
 function empty(what: string): void {
   print(dim(`No ${what}.`));
 }
@@ -118,8 +127,8 @@ function showRecentDecisions(limit: number, project?: string): void {
     const projectTag = d.project ? ` ${tag(d.project)}` : '';
     const conf = d.confidence && d.confidence !== 'medium' ? ` ${dim(d.confidence)}` : '';
     print(`  ${bold(`#${d.id}`)}${projectTag}${conf}  ${dim(shortDate(d.created_at))}`);
-    print(`  ${oneLine(d.decision, 120)}`);
-    if (d.reasoning) print(`  ${dim(oneLine(d.reasoning, 120))}`);
+    block(d.decision);
+    if (d.reasoning) block(d.reasoning, dim);
     blank();
   }
 }
@@ -132,8 +141,8 @@ function showRecentLearnings(limit: number, project?: string): void {
   for (const l of learnings) {
     const projectTag = l.project ? ` ${tag(l.project)}` : '';
     print(`  ${bold(`#${l.id}`)}${projectTag}  ${dim(shortDate(l.created_at))}`);
-    print(`  ${oneLine(l.problem, 120)}`);
-    if (l.solution) print(`  ${dim(oneLine(l.solution, 120))}`);
+    block(l.problem);
+    if (l.solution) block(l.solution, dim);
     blank();
   }
 }
@@ -147,7 +156,7 @@ function showRecentBreadcrumbs(limit: number, project?: string): void {
     const projectTag = b.project ? ` ${tag(b.project)}` : '';
     const importance = b.importance !== 5 ? ` ${dim(`i${b.importance}`)}` : '';
     print(`  ${bold(`#${b.id}`)}${projectTag}${importance}  ${dim(shortDate(b.created_at))}`);
-    print(`  ${oneLine(b.content, 140)}`);
+    block(b.content);
     blank();
   }
 }

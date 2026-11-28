@@ -193,7 +193,7 @@ recall doctor                           # Health check all subsystems
 
 `recall show` displays the full record for a single row. The first argument is the table name, the second is the row ID.
 
-`recall browse` is a read-only dashboard: `1`–`5` switch table, typing filters the current table, `enter` opens a row, `q` quits. It never writes. Piped or non-terminal output prints the decision list instead of taking over the screen. The web dashboard stays tracked in [#221](https://github.com/edheltzel/Recall/issues/221).
+`recall browse` is a read-only dashboard: `1`–`5` or `←`/`→` switch table, `↑`/`↓` or `j`/`k` move, `/` starts a filter (`enter` keeps it, `esc` clears it), `enter` opens a row, `q` quits. It fits the terminal height and redraws on resize. It never writes. Piped or non-terminal output prints the decision list instead of taking over the screen. The web dashboard stays tracked in [#221](https://github.com/edheltzel/Recall/issues/221).
 
 ---
 
