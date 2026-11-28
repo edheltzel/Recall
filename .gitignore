@@ -46,6 +46,9 @@ coverage/
 *.db-shm
 MEMORY/
 
+# Go TUI build output
+hosts/tui/recall-tui
+
 # Worktrees
 .worktrees/
 .empryo

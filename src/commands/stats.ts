@@ -5,9 +5,14 @@ import { getDbPath } from '../db/connection.js';
 import { DISPLAY_NAME } from '../version.js';
 import { blank, bold, count, dim, heading, kv, print, warn } from '../lib/display.js';
 
-export function runStats(): void {
+export function runStats(json = false): void {
   const stats = getStats();
   const dbPath = getDbPath();
+
+  if (json) {
+    console.log(JSON.stringify({ database: dbPath, ...stats }));
+    return;
+  }
 
   const sizeMb = (stats.db_size_bytes / (1024 * 1024)).toFixed(2);
 

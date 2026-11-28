@@ -16,6 +16,7 @@ interface SearchOptions {
   limit?: number;
   showProvenance?: boolean;
   includeDuplicates?: boolean;
+  json?: boolean;
 }
 
 export function runSearch(query: string, options: SearchOptions): void {
@@ -34,7 +35,25 @@ export function runSearch(query: string, options: SearchOptions): void {
     limit: options.limit || 20,
     includeDuplicates: options.includeDuplicates
   });
-  for (const error of getLastSearchErrors()) console.error(error);
+  const searchErrors = getLastSearchErrors();
+  for (const error of searchErrors) console.error(error);
+
+  if (options.json) {
+    if (searchErrors.length > 0) {
+      process.exitCode = 1;
+      return;
+    }
+    bumpAccess(results);
+    console.log(JSON.stringify(results.map(r => ({
+      table: r.table,
+      id: r.id,
+      project: r.project ?? null,
+      created_at: r.created_at,
+      provenance: r.provenance ?? null,
+      content: r.content,
+    }))));
+    return;
+  }
 
   if (results.length === 0) {
     console.log('No results found.');

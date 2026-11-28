@@ -14,6 +14,7 @@ import { blank, bold, dim, heading, oneLine, print, shortDate, tag } from '../li
 interface RecentOptions {
   project?: string;
   limit?: number;
+  json?: boolean;
 }
 
 const TABLES = ['messages', 'decisions', 'learnings', 'breadcrumbs', 'loa', 'sessions', 'docs', 'telos', 'all'] as const;
@@ -27,6 +28,11 @@ export function runRecent(table: string | undefined, options: RecentOptions): vo
   if ((table === 'docs' || table === 'telos') && options.project) {
     console.error(`--project does not apply to ${table}: those records are not stored per project.`);
     process.exit(1);
+  }
+
+  if (options.json) {
+    emitRecentJson(table, limit, options.project);
+    return;
   }
 
   if (!table || table === 'all') {
@@ -46,6 +52,42 @@ export function runRecent(table: string | undefined, options: RecentOptions): vo
     default:
       console.error(`Unknown table: ${table}`);
       console.error(`Valid tables: ${TABLES.join(', ')}`);
+      process.exit(1);
+  }
+}
+
+function emitRecentJson(table: string | undefined, limit: number, project?: string): void {
+  switch (table) {
+    case 'decisions':
+      console.log(JSON.stringify(recentDecisions(limit, project).map(d => ({
+        id: d.id ?? null,
+        created_at: d.created_at ?? null,
+        project: d.project ?? null,
+        category: d.category ?? null,
+        status: d.status,
+        confidence: d.confidence ?? null,
+        importance: d.importance ?? null,
+        decision: d.decision,
+        reasoning: d.reasoning ?? null,
+        alternatives: d.alternatives ?? null,
+      }))));
+      return;
+    case 'learnings':
+      console.log(JSON.stringify(recentLearnings(limit, project).map(l => ({
+        id: l.id ?? null,
+        created_at: l.created_at ?? null,
+        project: l.project ?? null,
+        category: l.category ?? null,
+        confidence: l.confidence ?? null,
+        importance: l.importance ?? null,
+        tags: l.tags ?? null,
+        problem: l.problem,
+        solution: l.solution ?? null,
+        prevention: l.prevention ?? null,
+      }))));
+      return;
+    default:
+      console.error('recent --json supports: decisions, learnings');
       process.exit(1);
   }
 }
