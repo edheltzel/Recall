@@ -2,7 +2,11 @@
 
 import { getDb } from '../db/connection.js';
 import { getLoaEntry } from '../lib/memory.js';
-import type { Session, Message, Decision, Learning, Breadcrumb, LoaEntry } from '../types/index.js';
+import type { Session, Message, Decision, Learning, Breadcrumb } from '../types/index.js';
+import { blank, bold, dim, heading, kv, print } from '../lib/display.js';
+
+const na = (value: string | number | null | undefined) =>
+  value === null || value === undefined || value === '' ? dim('—') : String(value);
 
 export function runShow(table: string, id: number): void {
   const db = getDb();
@@ -11,132 +15,102 @@ export function runShow(table: string, id: number): void {
     case 'session':
     case 'sessions': {
       const row = db.prepare('SELECT * FROM sessions WHERE id = ?').get(id) as Session | undefined;
-      if (!row) {
-        console.error(`Session #${id} not found`);
-        process.exit(1);
-      }
-      console.log('Session Details');
-      console.log('===============');
-      console.log(`ID:         ${row.id}`);
-      console.log(`Session ID: ${row.session_id}`);
-      console.log(`Project:    ${row.project || 'N/A'}`);
-      console.log(`Started:    ${row.started_at}`);
-      console.log(`Ended:      ${row.ended_at || 'N/A'}`);
-      console.log(`CWD:        ${row.cwd || 'N/A'}`);
-      console.log(`Branch:     ${row.git_branch || 'N/A'}`);
-      if (row.summary) {
-        console.log(`\nSummary:\n${row.summary}`);
-      }
+      if (!row) return missing('Session', id);
+      print(heading(`session  #${row.id}`));
+      blank();
+      print(kv('session', row.session_id));
+      print(kv('project', na(row.project)));
+      print(kv('started', row.started_at));
+      print(kv('ended', na(row.ended_at)));
+      print(kv('cwd', na(row.cwd)));
+      print(kv('branch', na(row.git_branch)));
+      if (row.summary) { blank(); print(dim('summary')); print(row.summary); }
       break;
     }
 
     case 'message':
     case 'messages': {
       const row = db.prepare('SELECT * FROM published_messages WHERE id = ?').get(id) as Message | undefined;
-      if (!row) {
-        console.error(`Message #${id} not found`);
-        process.exit(1);
-      }
-      console.log('Message Details');
-      console.log('===============');
-      console.log(`ID:        ${row.id}`);
-      console.log(`Session:   ${row.session_id}`);
-      console.log(`Role:      ${row.role}`);
-      console.log(`Timestamp: ${row.timestamp}`);
-      console.log(`Project:   ${row.project || 'N/A'}`);
-      console.log(`\nContent:\n${row.content}`);
+      if (!row) return missing('Message', id);
+      print(heading(`message  #${row.id}`));
+      blank();
+      print(kv('session', row.session_id));
+      print(kv('role', bold(row.role)));
+      print(kv('when', row.timestamp));
+      print(kv('project', na(row.project)));
+      blank();
+      print(row.content);
       break;
     }
 
     case 'decision':
     case 'decisions': {
       const row = db.prepare('SELECT * FROM decisions WHERE id = ?').get(id) as Decision | undefined;
-      if (!row) {
-        console.error(`Decision #${id} not found`);
-        process.exit(1);
-      }
-      console.log('Decision Details');
-      console.log('================');
-      console.log(`ID:       ${row.id}`);
-      console.log(`Created:  ${row.created_at}`);
-      console.log(`Project:  ${row.project || 'N/A'}`);
-      console.log(`Category: ${row.category || 'N/A'}`);
-      console.log(`Status:   ${row.status}`);
-      console.log(`\nDecision:\n${row.decision}`);
-      if (row.reasoning) {
-        console.log(`\nReasoning:\n${row.reasoning}`);
-      }
-      if (row.alternatives) {
-        console.log(`\nAlternatives Considered:\n${row.alternatives}`);
-      }
+      if (!row) return missing('Decision', id);
+      print(heading(`decision  #${row.id}`));
+      blank();
+      print(kv('created', na(row.created_at)));
+      print(kv('project', na(row.project)));
+      print(kv('category', na(row.category)));
+      print(kv('status', bold(row.status)));
+      blank();
+      print(dim('decision'));
+      print(row.decision);
+      if (row.reasoning) { blank(); print(dim('why')); print(row.reasoning); }
+      if (row.alternatives) { blank(); print(dim('alternatives')); print(row.alternatives); }
       break;
     }
 
     case 'learning':
     case 'learnings': {
       const row = db.prepare('SELECT * FROM learnings WHERE id = ?').get(id) as Learning | undefined;
-      if (!row) {
-        console.error(`Learning #${id} not found`);
-        process.exit(1);
-      }
-      console.log('Learning Details');
-      console.log('================');
-      console.log(`ID:       ${row.id}`);
-      console.log(`Created:  ${row.created_at}`);
-      console.log(`Project:  ${row.project || 'N/A'}`);
-      console.log(`Category: ${row.category || 'N/A'}`);
-      console.log(`Tags:     ${row.tags || 'N/A'}`);
-      console.log(`\nProblem:\n${row.problem}`);
-      if (row.solution) {
-        console.log(`\nSolution:\n${row.solution}`);
-      }
-      if (row.prevention) {
-        console.log(`\nPrevention:\n${row.prevention}`);
-      }
+      if (!row) return missing('Learning', id);
+      print(heading(`learning  #${row.id}`));
+      blank();
+      print(kv('created', na(row.created_at)));
+      print(kv('project', na(row.project)));
+      print(kv('category', na(row.category)));
+      print(kv('tags', na(row.tags)));
+      blank();
+      print(dim('problem'));
+      print(row.problem);
+      if (row.solution) { blank(); print(dim('solution')); print(row.solution); }
+      if (row.prevention) { blank(); print(dim('prevention')); print(row.prevention); }
       break;
     }
 
     case 'breadcrumb':
     case 'breadcrumbs': {
       const row = db.prepare('SELECT * FROM breadcrumbs WHERE id = ?').get(id) as Breadcrumb | undefined;
-      if (!row) {
-        console.error(`Breadcrumb #${id} not found`);
-        process.exit(1);
-      }
-      console.log('Breadcrumb Details');
-      console.log('==================');
-      console.log(`ID:         ${row.id}`);
-      console.log(`Created:    ${row.created_at}`);
-      console.log(`Project:    ${row.project || 'N/A'}`);
-      console.log(`Category:   ${row.category || 'N/A'}`);
-      console.log(`Importance: ${row.importance}`);
-      console.log(`Expires:    ${row.expires_at || 'Never'}`);
-      console.log(`\nContent:\n${row.content}`);
+      if (!row) return missing('Breadcrumb', id);
+      print(heading(`breadcrumb  #${row.id}`));
+      blank();
+      print(kv('created', na(row.created_at)));
+      print(kv('project', na(row.project)));
+      print(kv('category', na(row.category)));
+      print(kv('importance', String(row.importance)));
+      print(kv('expires', na(row.expires_at) === dim('—') ? dim('never') : na(row.expires_at)));
+      blank();
+      print(row.content);
       break;
     }
 
     case 'loa':
     case 'loa_entries': {
       const row = getLoaEntry(id);
-      if (!row) {
-        console.error(`LoA #${id} not found`);
-        process.exit(1);
-      }
-      console.log('Library of Alexandria Entry');
-      console.log('===========================');
-      console.log(`ID:         ${row.id}`);
-      console.log(`Title:      ${row.title}`);
-      console.log(`Created:    ${row.created_at}`);
-      console.log(`Project:    ${row.project || 'N/A'}`);
-      console.log(`Messages:   ${row.message_count || 0} (IDs ${row.message_range_start}-${row.message_range_end})`);
-      if (row.parent_loa_id) {
-        console.log(`Continues:  LoA #${row.parent_loa_id}`);
-      }
-      if (row.tags) {
-        console.log(`Tags:       ${row.tags}`);
-      }
-      console.log(`\n--- Extract ---\n`);
-      console.log(row.fabric_extract);
+      if (!row) return missing('LoA', id);
+      print(heading(`loa  #${row.id}`));
+      blank();
+      print(kv('title', bold(row.title)));
+      print(kv('created', na(row.created_at)));
+      print(kv('project', na(row.project)));
+      print(kv('messages', `${row.message_count || 0}   ${dim(`${row.message_range_start}–${row.message_range_end}`)}`));
+      if (row.parent_loa_id) print(kv('continues', `loa #${row.parent_loa_id}`));
+      if (row.tags) print(kv('tags', row.tags));
+      blank();
+      print(dim('extract'));
+      blank();
+      print(row.fabric_extract);
       break;
     }
 
@@ -145,4 +119,9 @@ export function runShow(table: string, id: number): void {
       console.error('Valid tables: sessions, messages, decisions, learnings, breadcrumbs, loa');
       process.exit(1);
   }
+}
+
+function missing(label: string, id: number): void {
+  console.error(`${label} #${id} not found`);
+  process.exit(1);
 }

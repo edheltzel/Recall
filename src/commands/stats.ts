@@ -3,48 +3,44 @@
 import { getStats } from '../lib/memory.js';
 import { getDbPath } from '../db/connection.js';
 import { DISPLAY_NAME } from '../version.js';
+import { blank, bold, count, dim, heading, kv, print, warn } from '../lib/display.js';
 
 export function runStats(): void {
   const stats = getStats();
   const dbPath = getDbPath();
 
-  const sizeKb = (stats.db_size_bytes / 1024).toFixed(1);
   const sizeMb = (stats.db_size_bytes / (1024 * 1024)).toFixed(2);
 
-  console.log(`${DISPLAY_NAME} Statistics`);
-  console.log('===========================\n');
+  print(heading(`${DISPLAY_NAME}  ·  memory`));
+  blank();
+  print(kv('database', dim(dbPath)));
+  print(kv('size', `${sizeMb} MB`));
+  blank();
 
-  console.log(`Database: ${dbPath}`);
-  console.log(`Size: ${sizeMb} MB (${sizeKb} KB)\n`);
+  print(dim('records'));
+  print(count('sessions', stats.sessions));
+  print(count('messages', stats.messages, stats.messages > 10000 ? warn('consider recall prune') : ''));
+  print(count('loa', stats.loa_entries));
+  print(count('telos', stats.telos));
+  print(count('documents', stats.documents));
+  print(count(
+    'decisions',
+    stats.decisions,
+    `${stats.decisions_active} active · ${stats.decisions_superseded} superseded · ${stats.decisions_reverted} reverted`,
+  ));
+  print(count('learnings', stats.learnings));
+  print(count('breadcrumbs', stats.breadcrumbs, stats.breadcrumbs_expired > 0 ? `${stats.breadcrumbs_expired} expired` : ''));
+  print(count('embeddings', stats.embeddings));
+  blank();
 
-  console.log('Record Counts:');
-  console.log(`  Sessions:    ${stats.sessions.toLocaleString()}`);
+  print(dim('extraction'));
+  print(count('tracker', stats.extraction_tracker));
+  print(count('sessions', stats.extraction_sessions, stats.extraction_sessions > 500 ? warn('consider recall prune') : ''));
+  print(count('errors', stats.extraction_errors, stats.extraction_errors > 0 ? warn('see recall doctor') : ''));
+  blank();
 
-  const msgWarn = stats.messages > 10000 ? '  ** Consider recall prune' : '';
-  console.log(`  Messages:    ${stats.messages.toLocaleString()}${msgWarn}`);
-
-  console.log(`  LoA Entries: ${stats.loa_entries.toLocaleString()}`);
-  console.log(`  TELOS:       ${stats.telos.toLocaleString()}`);
-  console.log(`  Documents:   ${stats.documents.toLocaleString()}`);
-
-  const decDetail = ` (${stats.decisions_active} active, ${stats.decisions_superseded} superseded, ${stats.decisions_reverted} reverted)`;
-  console.log(`  Decisions:   ${stats.decisions.toLocaleString()}${decDetail}`);
-
-  console.log(`  Learnings:   ${stats.learnings.toLocaleString()}`);
-
-  const bcExpired = stats.breadcrumbs_expired > 0 ? ` (${stats.breadcrumbs_expired} expired)` : '';
-  console.log(`  Breadcrumbs: ${stats.breadcrumbs.toLocaleString()}${bcExpired}`);
-
-  console.log(`  Embeddings:  ${stats.embeddings.toLocaleString()}`);
-  console.log('');
-
-  console.log('Extraction:');
-  console.log(`  Tracker:     ${stats.extraction_tracker.toLocaleString()}`);
-  const sessWarn = stats.extraction_sessions > 500 ? '  ** Consider recall prune' : '';
-  console.log(`  Sessions:    ${stats.extraction_sessions.toLocaleString()}${sessWarn}`);
-  console.log(`  Errors:      ${stats.extraction_errors.toLocaleString()}`);
-  console.log('');
-
-  const total = stats.sessions + stats.messages + stats.loa_entries + stats.telos + stats.documents + stats.decisions + stats.learnings + stats.breadcrumbs + stats.extraction_tracker + stats.extraction_sessions + stats.extraction_errors + stats.embeddings;
-  console.log(`Total Records: ${total.toLocaleString()}`);
+  const total = stats.sessions + stats.messages + stats.loa_entries + stats.telos + stats.documents
+    + stats.decisions + stats.learnings + stats.breadcrumbs
+    + stats.extraction_tracker + stats.extraction_sessions + stats.extraction_errors + stats.embeddings;
+  print(kv('total', bold(total.toLocaleString())));
 }

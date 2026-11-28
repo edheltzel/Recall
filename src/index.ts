@@ -8,6 +8,7 @@ import { VERSION, DISPLAY_NAME } from './version.js';
 import { runInit } from './commands/init.js';
 import { runAddBreadcrumb, runAddDecision, runAddLearning } from './commands/add.js';
 import { runSearch } from './commands/search.js';
+import { runBrowse } from './commands/browse.js';
 import { runRecent } from './commands/recent.js';
 import { runShow } from './commands/show.js';
 import { runStats } from './commands/stats.js';
@@ -304,6 +305,17 @@ program
   .description('Show full details of a record')
   .action((table, id) => {
     runShow(table, parseInt(id, 10));
+    closeDb();
+  });
+
+// recall browse
+program
+  .command('browse')
+  .description('Browse memory in a read-only terminal dashboard')
+  .option('-p, --project <name>', 'Filter by project')
+  .option('-l, --limit <n>', 'Max records to load', '200')
+  .action(async (opts) => {
+    await runBrowse({ project: opts.project, limit: parseInt(opts.limit, 10) });
     closeDb();
   });
 
@@ -941,7 +953,7 @@ program
   .option('-v, --vector', 'Use vector search only (semantic)')
   .option('--show-provenance', 'Show provenance for every result (default: only unknown provenance is flagged)')
   .action(async (query, options) => {
-    if (query && !['init', 'add', 'search', 'recent', 'show', 'stats', 'import', 'import-conversations', 'loa', 'telos', 'docs', 'dump', 'embed', 'semantic', 'hybrid', 'doctor', 'importance', 'provenance', 'pin', 'unpin', 'decision', 'prune', 'age', 'consolidate', 'cluster', 'learn', 'promote', 'import-legacy', 'scrub-archive', 'benchmark', 'onboard', 'migrate', 'path', 'export', 'dedup', 'repair', 'start', 'capture'].includes(query)) {
+    if (query && !['init', 'add', 'search', 'recent', 'show', 'browse', 'stats', 'import', 'import-conversations', 'loa', 'telos', 'docs', 'dump', 'embed', 'semantic', 'hybrid', 'doctor', 'importance', 'provenance', 'pin', 'unpin', 'decision', 'prune', 'age', 'consolidate', 'cluster', 'learn', 'promote', 'import-legacy', 'scrub-archive', 'benchmark', 'onboard', 'migrate', 'path', 'export', 'dedup', 'repair', 'start', 'capture'].includes(query)) {
       const route = unqualifiedQueryRoute(options);
       if (route === 'keyword') {
         runSearch(query, {

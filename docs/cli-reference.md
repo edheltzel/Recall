@@ -179,6 +179,7 @@ Prints one JSON object with `choice` (`keep`, `demote`, or `drop`), `probabiliti
 recall loa list                         # Recent LoA entries
 recall loa show 1                       # Extract body for entry #1
 recall loa quote 1                      # Raw source messages for entry #1
+recall browse                           # Read-only terminal dashboard (plain list when piped)
 recall recent                           # Recent records across all tables
 recall recent decisions                 # Recent decisions only
 recall show decisions 5                 # Full record for decision #5
