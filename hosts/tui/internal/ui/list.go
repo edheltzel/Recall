@@ -62,9 +62,11 @@ type Model struct {
 	statusIs bool
 	err      error
 
-	detail detail
-	tab    int
-	panels [tabCount]panel
+	detail     detail
+	writeCheck bool
+	prevMaxID  int
+	tab        int
+	panels     [tabCount]panel
 }
 
 func New(client *recall.Client) Model {
@@ -206,6 +208,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err == nil {
 			m.all = msg.items
 			m.applyFilter()
+			if m.writeCheck {
+				m.writeCheck = false
+				if maxLoaID(msg.items) > m.prevMaxID {
+					m.status, m.statusIs = "LoA written", false
+				} else {
+					m.status, m.statusIs = "Nothing written: no new messages since the last LoA", false
+				}
+			}
 		}
 		return m, nil
 	case panelLoadedMsg:
@@ -232,13 +242,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status, m.statusIs = "write failed: "+firstLine(msg.err.Error()), true
 			return m, nil
 		}
-		m.status, m.statusIs = "LoA written", false
+		m.writeCheck, m.prevMaxID = true, maxLoaID(m.all)
 		m.loading = true
 		return m, m.loadList()
 	case tea.KeyPressMsg:
 		return m.updateKey(msg)
 	}
 	return m, nil
+}
+
+func maxLoaID(items []recall.Loa) int {
+	top := 0
+	for _, l := range items {
+		top = max(top, l.IDValue())
+	}
+	return top
 }
 
 func firstLine(s string) string {
@@ -507,11 +525,11 @@ func (m Model) footer() string {
 	case modeWriteTitle:
 		return m.title.View() + m.th.dim.Render("  enter confirm  esc cancel")
 	case modeWriteConfirm:
-		scope := "all projects"
+		filed := "the project detected from the current directory"
 		if m.project != "" {
-			scope = m.project
+			filed = m.project
 		}
-		return m.th.errText.Render(fmt.Sprintf("Run fabric Extractor for %q (%s)? y/enter yes, any key cancels", strings.TrimSpace(m.title.Value()), scope))
+		return m.th.errText.Render(fmt.Sprintf("Send ALL messages since the last LoA, from every project, to fabric as %q and file it under %s? y/enter yes, any key cancels", strings.TrimSpace(m.title.Value()), filed))
 	case modeWriting:
 		return m.spin.View() + " writing LoA via fabric..."
 	case modeFilter:

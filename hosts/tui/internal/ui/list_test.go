@@ -131,3 +131,36 @@ func TestEmptyListNavigationNeverGoesNegative(t *testing.T) {
 		t.Fatalf("mode %v", m.mode)
 	}
 }
+
+func TestWriteConfirmNamesEveryProject(t *testing.T) {
+	m := loaded()
+	m = press(m, "p")
+	m = press(m, "w")
+	for _, r := range "hello" {
+		m = press(m, string(r))
+	}
+	m = press(m, "enter")
+	view := m.footer()
+	if !strings.Contains(view, "every project") || !strings.Contains(view, "file it under a") {
+		t.Fatalf("confirm must say all projects are sent and where it is filed: %s", view)
+	}
+}
+
+func TestWriteReportsSkippedWriteHonestly(t *testing.T) {
+	m := loaded()
+	next, _ := m.Update(writeDoneMsg{out: "No new messages since last LoA entry."})
+	m = next.(Model)
+	next, _ = m.Update(listLoadedMsg{items: m.all})
+	m = next.(Model)
+	if !strings.Contains(m.status, "Nothing written") || m.status == "LoA written" {
+		t.Fatalf("status %q", m.status)
+	}
+
+	next, _ = m.Update(writeDoneMsg{out: "ok"})
+	m = next.(Model)
+	grown := append([]recall.Loa{{ID: ip(9), Title: "new"}}, m.all...)
+	next, _ = m.Update(listLoadedMsg{items: grown})
+	if got := next.(Model).status; got != "LoA written" {
+		t.Fatalf("status %q", got)
+	}
+}
