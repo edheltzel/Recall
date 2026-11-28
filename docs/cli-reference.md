@@ -110,6 +110,7 @@ recall loa write "Auth System" -t "auth"      # Add tags
 recall loa list                               # List recent entries
 recall loa show 1                             # View extract body for entry #1
 recall loa quote 1                            # View raw source messages for entry #1
+recall loa list --json -p myproject           # Same data as JSON (also `show` and `quote`); shapes in TUI JSON Contract
 ```
 
 LoA is the primary knowledge capture mechanism. Raw transcripts are high-noise; Curated LoA entries contain `fabric` Extractor output, message lineage, continuation chains, and project context. Chaining (`-c <id>`) links a new entry to a prior one, forming a thread of related sessions. Automatic-capture LoA is written by session extract, not this command. Extractor config: [architecture](architecture.md#extractor-config).

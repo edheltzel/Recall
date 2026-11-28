@@ -377,16 +377,18 @@ loaCmd
 loaCmd
   .command('show <id>')
   .description('Show full LoA extract body')
-  .action((id) => {
-    runLoaShow(parseInt(id, 10));
+  .option('--json', 'Emit JSON')
+  .action((id, options) => {
+    runLoaShow(parseInt(id, 10), { json: options.json });
     closeDb();
   });
 
 loaCmd
   .command('quote <id>')
   .description('Show the raw source messages for an LoA entry')
-  .action((id) => {
-    runLoaQuote(parseInt(id, 10));
+  .option('--json', 'Emit JSON')
+  .action((id, options) => {
+    runLoaQuote(parseInt(id, 10), { json: options.json });
     closeDb();
   });
 
@@ -394,8 +396,10 @@ loaCmd
   .command('list')
   .description('List recent LoA entries')
   .option('-l, --limit <n>', 'Max entries', '10')
+  .option('-p, --project <name>', 'Filter by project')
+  .option('--json', 'Emit JSON')
   .action((options) => {
-    runLoaList(parseInt(options.limit, 10));
+    runLoaList(parseInt(options.limit, 10), { json: options.json, project: options.project });
     closeDb();
   });
 

@@ -44,6 +44,7 @@ export const groups: { label: string; pages: Page[] }[] = [
       { file: "agent-skills.md", id: "reference/agent-skills", label: "Agent skills" },
       { file: "CAPTURE_ADAPTER.md", id: "reference/capture-adapter", label: "Capture adapter" },
       { file: "api.md", id: "reference/api", label: "Harness API" },
+        { file: "tui-contract.md", id: "reference/tui-contract", label: "TUI JSON contract" },
     ],
   },
   {
