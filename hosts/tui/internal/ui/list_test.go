@@ -116,3 +116,18 @@ func TestViewFitsNarrowTerminal(t *testing.T) {
 		t.Fatalf("%d lines in 12 rows", len(lines))
 	}
 }
+
+func TestEmptyListNavigationNeverGoesNegative(t *testing.T) {
+	m := New(recall.New("recall"))
+	for _, k := range []string{"j", "k", "G", "g", "enter"} {
+		m = press(m, k)
+		if m.cursor < 0 {
+			t.Fatalf("cursor %d after %q", m.cursor, k)
+		}
+	}
+	m2, _ := m.Update(listLoadedMsg{items: []recall.Loa{{ID: ip(1), Title: "a"}}})
+	m = press(m2.(Model), "enter")
+	if m.mode != modeDetail {
+		t.Fatalf("mode %v", m.mode)
+	}
+}

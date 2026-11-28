@@ -99,4 +99,19 @@ describe('--json contract (docs/tui-contract.md)', () => {
     runSearch('nonexistentqqq', { json: true });
     expect(JSON.parse(lines[0])).toEqual([]);
   });
+
+  test('search --json fails with a non-zero exit code when the query errors, no JSON on stdout', () => {
+    const originalError = console.error;
+    const originalExit = process.exitCode;
+    console.error = () => {};
+    try {
+      process.exitCode = 0;
+      runSearch('"unbalanced', { json: true });
+      expect(process.exitCode).toBe(1);
+      expect(lines).toEqual([]);
+    } finally {
+      console.error = originalError;
+      process.exitCode = originalExit ?? 0;
+    }
+  });
 });

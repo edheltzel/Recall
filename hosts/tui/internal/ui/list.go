@@ -169,6 +169,10 @@ func (m Model) rows() int {
 	return max(1, (m.height-4)/3)
 }
 
+func (m Model) boundCursor(c int) int {
+	return max(0, min(len(m.visible)-1, c))
+}
+
 func (m *Model) clampOffset() {
 	rows := m.rows()
 	if m.cursor < m.offset {
@@ -325,7 +329,7 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "q", "esc":
 		return m, tea.Quit
 	case "j", "down":
-		m.cursor = min(len(m.visible)-1, m.cursor+1)
+		m.cursor = m.boundCursor(m.cursor + 1)
 	case "k", "up":
 		m.cursor = max(0, m.cursor-1)
 	case "g", "home":
@@ -333,7 +337,7 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "G", "end":
 		m.cursor = max(0, len(m.visible)-1)
 	case "pgdown", "ctrl+d":
-		m.cursor = min(len(m.visible)-1, m.cursor+m.rows())
+		m.cursor = m.boundCursor(m.cursor + m.rows())
 	case "pgup", "ctrl+u":
 		m.cursor = max(0, m.cursor-m.rows())
 	case "/":
@@ -350,6 +354,9 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.title.Focus()
 	case "enter", "l":
 		if len(m.visible) == 0 {
+			return m, nil
+		}
+		if m.cursor < 0 || m.cursor >= len(m.visible) {
 			return m, nil
 		}
 		id := m.visible[m.cursor].IDValue()
