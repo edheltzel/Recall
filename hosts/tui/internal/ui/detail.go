@@ -48,7 +48,7 @@ func (d *detail) refresh() {
 	if !d.loaded {
 		return
 	}
-	d.vp.SetContent(wrap(d.content(), d.vp.Width()))
+	d.vp.SetContent(wrap(recall.Sanitize(d.content()), d.vp.Width()))
 }
 
 func (d *detail) content() string {

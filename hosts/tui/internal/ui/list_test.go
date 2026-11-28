@@ -164,3 +164,42 @@ func TestWriteReportsSkippedWriteHonestly(t *testing.T) {
 		t.Fatalf("status %q", got)
 	}
 }
+
+func TestHostileStoredTextNeverReachesTheTerminal(t *testing.T) {
+	evil := "T\x1b]52;c;ZXZpbA==\x07\x1b[2J\rX"
+	m := New(recall.New("recall"))
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	next, _ = next.Update(listLoadedMsg{items: []recall.Loa{
+		{ID: ip(1), Title: evil, Project: sp("p" + evil), Body: evil},
+		{ID: ip(2), Title: "second"},
+	}})
+	m = next.(Model)
+	check := func(label, view string) {
+		t.Helper()
+		for _, bad := range []string{"52;c;", "[2J", "\x07", "\r"} {
+			if strings.Contains(view, bad) {
+				t.Fatalf("%s leaks %q: %q", label, bad, view)
+			}
+		}
+		if !strings.Contains(view, "\n") {
+			t.Fatalf("%s lost its line breaks", label)
+		}
+	}
+	check("list", m.render())
+
+	m.status, m.statusIs = "failed "+evil, true
+	check("status", m.footer()+"\n")
+
+	next, _ = m.Update(detailLoadedMsg{id: 1, quote: recall.Quote{Loa: recall.Loa{Title: evil, Body: evil + "\nsecond line"}}})
+	m = next.(Model)
+	m.detail = newDetail(1)
+	m.detail.resize(80, 20)
+	m.detail.set(recall.Quote{Loa: recall.Loa{Title: evil, Body: evil + "\nsecond line"}, Messages: []recall.Message{{Role: "user", Timestamp: "2026-01-01T00:00:00Z", Content: evil + "\nmsg"}}})
+	m.mode = modeDetail
+	check("detail extract", m.render())
+	if !strings.Contains(m.render(), "second line") {
+		t.Fatal("line breaks in the body were lost")
+	}
+	m.detail.toggle()
+	check("detail quote", m.render())
+}

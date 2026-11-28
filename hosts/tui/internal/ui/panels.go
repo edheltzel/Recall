@@ -180,7 +180,7 @@ func (m Model) renderPanelRows() string {
 		return m.spin.View() + " loading...\n"
 	}
 	if p.err != nil {
-		return m.th.errText.Render(m.clip("recall: "+firstLine(p.err.Error()))) + "\n"
+		return m.th.errText.Render(m.clip("recall: "+firstLine(recall.Sanitize(p.err.Error())))) + "\n"
 	}
 	if len(p.items) == 0 {
 		return m.th.dim.Render("Nothing here yet.") + "\n"
@@ -189,7 +189,7 @@ func (m Model) renderPanelRows() string {
 	end := min(len(p.items), p.offset+m.rows())
 	for i := p.offset; i < end; i++ {
 		e := p.items[i]
-		lines := []string{e.head, "  " + e.sub, ""}
+		lines := []string{recall.Sanitize(e.head), "  " + recall.Sanitize(e.sub), ""}
 		for j, l := range lines {
 			if i == p.cursor {
 				b.WriteString(m.th.selected.Width(m.width).MaxWidth(m.width).Render(l) + "\n")

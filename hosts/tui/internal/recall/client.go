@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -85,7 +86,7 @@ func (c *Client) run(ctx context.Context, timeout time.Duration, args ...string)
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return nil, fmt.Errorf("recall %s timed out after %s", args[0], timeout)
 		}
-		msg := strings.TrimSpace(stderr.String())
+		msg := strings.TrimSpace(Sanitize(stderr.String()))
 		if msg == "" {
 			msg = err.Error()
 		}
@@ -102,6 +103,7 @@ func (c *Client) json(ctx context.Context, out any, args ...string) error {
 	if err := json.Unmarshal(data, out); err != nil {
 		return fmt.Errorf("recall %s: unexpected output: %w", args[0], err)
 	}
+	sanitizeValue(reflect.ValueOf(out))
 	return nil
 }
 
@@ -126,7 +128,7 @@ func (c *Client) Write(ctx context.Context, title, project, tags string) (string
 		args = append(args, "--tags", tags)
 	}
 	out, err := c.run(ctx, c.WriteTimeout, args...)
-	return strings.TrimSpace(string(out)), err
+	return strings.TrimSpace(Sanitize(string(out))), err
 }
 
 type Decision struct {

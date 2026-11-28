@@ -239,7 +239,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case writeDoneMsg:
 		m.mode = modeList
 		if msg.err != nil {
-			m.status, m.statusIs = "write failed: "+firstLine(msg.err.Error()), true
+			m.status, m.statusIs = "write failed: "+firstLine(recall.Sanitize(msg.err.Error())), true
 			return m, nil
 		}
 		m.writeCheck, m.prevMaxID = true, maxLoaID(m.all)
@@ -476,7 +476,7 @@ func (m Model) renderRows() string {
 		return m.spin.View() + " loading...\n"
 	}
 	if m.err != nil {
-		return m.th.errText.Render(m.clip("recall: "+firstLine(m.err.Error()))) + "\n"
+		return m.th.errText.Render(m.clip("recall: "+firstLine(recall.Sanitize(m.err.Error())))) + "\n"
 	}
 	if len(m.visible) == 0 {
 		return m.th.dim.Render("No LoA entries match.") + "\n"
@@ -487,37 +487,21 @@ func (m Model) renderRows() string {
 		l := m.visible[i]
 		line1 := fmt.Sprintf("#%d %s", l.IDValue(), l.Date())
 		if p := l.ProjectName(); p != "" {
-			line1 += " [" + p + "]"
+			line1 += " [" + recall.Sanitize(p) + "]"
 		}
-		line2 := "  " + l.Title
-		line3 := m.th.dim.Render(fmt.Sprintf("  %d messages", l.Count))
+		line2 := "  " + recall.Sanitize(l.Title)
+		line3 := fmt.Sprintf("  %d messages", l.Count)
 		if i == m.cursor {
 			b.WriteString(m.th.selected.Width(m.width).MaxWidth(m.width).Render(line1) + "\n")
 			b.WriteString(m.th.selected.Width(m.width).MaxWidth(m.width).Render(line2) + "\n")
-			b.WriteString(m.th.selected.Width(m.width).MaxWidth(m.width).Render(stripANSI(line3)) + "\n")
+			b.WriteString(m.th.selected.Width(m.width).MaxWidth(m.width).Render(line3) + "\n")
 		} else {
 			b.WriteString(m.th.accent.Render(m.clip(line1)) + "\n")
 			b.WriteString(m.clip(line2) + "\n")
-			b.WriteString(m.clip(line3) + "\n")
+			b.WriteString(m.th.dim.Render(m.clip(line3)) + "\n")
 		}
 	}
 	return b.String()
-}
-
-func stripANSI(s string) string {
-	var out strings.Builder
-	skip := false
-	for _, r := range s {
-		switch {
-		case r == 0x1b:
-			skip = true
-		case skip && r == 'm':
-			skip = false
-		case !skip:
-			out.WriteRune(r)
-		}
-	}
-	return out.String()
 }
 
 func (m Model) footer() string {
@@ -537,9 +521,9 @@ func (m Model) footer() string {
 	}
 	if m.status != "" {
 		if m.statusIs {
-			return m.th.errText.Render(m.status)
+			return m.th.errText.Render(recall.Sanitize(m.status))
 		}
-		return m.th.ok.Render(m.status)
+		return m.th.ok.Render(recall.Sanitize(m.status))
 	}
 	if m.tab != tabLoa {
 		return m.th.bar.Render("tab switch  j/k move  enter open  R reload  q quit")
@@ -557,7 +541,7 @@ func (m Model) renderDetail() string {
 	if d.plain {
 		title = d.title
 	}
-	b.WriteString(m.clip(m.th.title.Render(title)) + "\n")
+	b.WriteString(m.clip(m.th.title.Render(recall.Sanitize(title))) + "\n")
 	view := "extract"
 	if d.showRaw {
 		view = "raw quote"
@@ -568,7 +552,7 @@ func (m Model) renderDetail() string {
 	b.WriteString(m.th.dim.Render(m.clip(view)) + "\n")
 	switch {
 	case d.err != nil:
-		b.WriteString(m.th.errText.Render(m.clip("recall: "+firstLine(d.err.Error()))) + "\n")
+		b.WriteString(m.th.errText.Render(m.clip("recall: "+firstLine(recall.Sanitize(d.err.Error())))) + "\n")
 	case !d.loaded:
 		b.WriteString(m.spin.View() + " loading...\n")
 	default:
