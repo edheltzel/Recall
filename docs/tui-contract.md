@@ -28,6 +28,18 @@ The LoA record plus `messages_present` (number), `messages_pruned` (number) and 
 
 An array (empty when nothing matches) of `{table, id, project, created_at, provenance, content}`. `content` is the full text, not the 100-character preview.
 
+## `recall recent decisions|learnings --json`
+
+Arrays (empty when none). Decision: `{id, created_at, project, category, status, confidence, importance, decision, reasoning, alternatives}`. Learning: `{id, created_at, project, category, confidence, importance, tags, problem, solution, prevention}`. Other tables reject `--json` with exit 1.
+
+## `recall stats --json`
+
+One object: `database` (string) plus every numeric count from `recall stats` (`sessions`, `messages`, `loa_entries`, `decisions_active`, ...).
+
+## `recall doctor --json`
+
+`{checks: [{label, status, message}], passing, total, failed, warned}`; `status` is PASS, WARN, FAIL or INFO. Same checks and `--fix` behaviour as the text report.
+
 ## Write path
 
 `recall loa write <title> [-p project] [-t tags]` calls the fabric Extractor and prints text. The TUI treats exit code 0 as success and shows stderr otherwise.

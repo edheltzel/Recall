@@ -23,6 +23,7 @@ import {
 import { findTailDestinations, readRecallBlock, type RecallBlockInfo, type TailDestinationScan } from '../lib/learned-tail.js';
 export interface DoctorOptions {
   fix?: boolean;
+  json?: boolean;
 }
 
 // ANSI color helpers
@@ -1064,10 +1065,12 @@ export function probeInstallSentinel(markerPath: string): CheckResult {
 // Main entry point
 // ─────────────────────────────────────────
 export async function runDoctor(opts: DoctorOptions = {}): Promise<void> {
-  console.log('');
-  console.log(`${C.bold}recall doctor — Memory Subsystem Health Check${C.reset}`);
-  console.log(`${C.dim}${'─'.repeat(50)}${C.reset}`);
-  console.log('');
+  if (!opts.json) {
+    console.log('');
+    console.log(`${C.bold}recall doctor — Memory Subsystem Health Check${C.reset}`);
+    console.log(`${C.dim}${'─'.repeat(50)}${C.reset}`);
+    console.log('');
+  }
 
   const results: CheckResult[] = [];
 
@@ -1126,6 +1129,17 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<void> {
       }
     }),
   );
+
+  if (opts.json) {
+    console.log(JSON.stringify({
+      checks: results.map(r => ({ label: r.label, status: r.status, message: r.message })),
+      passing: results.filter(r => r.status === 'PASS' || r.status === 'INFO').length,
+      total: results.length,
+      failed: results.filter(r => r.status === 'FAIL').length,
+      warned: results.filter(r => r.status === 'WARN').length,
+    }));
+    return;
+  }
 
   // Print all results
   for (const r of results) {

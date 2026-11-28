@@ -1,8 +1,10 @@
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
 import { runLoaList, runLoaShow, runLoaQuote } from '../../src/commands/loa.js';
 import { runSearch } from '../../src/commands/search.js';
+import { runRecent } from '../../src/commands/recent.js';
+import { runStats } from '../../src/commands/stats.js';
 import { setupTestDb, teardownTestDb } from '../helpers/setup';
-import { createSession, addMessage, createLoaEntry } from '../../src/lib/memory';
+import { createSession, addMessage, createLoaEntry, addDecision, addLearning } from '../../src/lib/memory';
 
 const LOA_KEYS = ['body', 'created_at', 'id', 'message_count', 'message_range_end', 'message_range_start', 'parent_loa_id', 'project', 'tags', 'title'];
 
@@ -66,6 +68,26 @@ describe('--json contract (docs/tui-contract.md)', () => {
     expect(rec.messages_pruned).toBe(0);
     expect(rec.messages.map((m: { role: string }) => m.role)).toEqual(['user', 'assistant']);
     expect(Object.keys(rec.messages[0]).sort()).toEqual(['content', 'id', 'role', 'timestamp']);
+  });
+
+  test('recent decisions/learnings --json emit stable key sets', () => {
+    addDecision({ decision: 'pick go', reasoning: 'why', status: 'active', project: 'demo' } as never);
+    addLearning({ problem: 'p', solution: 's', project: 'demo' } as never);
+    runRecent('decisions', { json: true });
+    const d = JSON.parse(lines[0]);
+    expect(Object.keys(d[0]).sort()).toEqual(['alternatives', 'category', 'confidence', 'created_at', 'decision', 'id', 'importance', 'project', 'reasoning', 'status']);
+    expect(d[0]).toMatchObject({ decision: 'pick go', status: 'active' });
+    runRecent('learnings', { json: true });
+    const l = JSON.parse(lines[1]);
+    expect(Object.keys(l[0]).sort()).toEqual(['category', 'confidence', 'created_at', 'id', 'importance', 'prevention', 'problem', 'project', 'solution', 'tags']);
+  });
+
+  test('stats --json carries database and numeric counts', () => {
+    runStats(true);
+    const s = JSON.parse(lines[0]);
+    expect(typeof s.database).toBe('string');
+    expect(s.loa_entries).toBe(1);
+    expect(typeof s.decisions_active).toBe('number');
   });
 
   test('search --json emits an array with the stable key set, [] when empty', () => {

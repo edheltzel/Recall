@@ -84,6 +84,29 @@ func TestWriteRequiresConfirm(t *testing.T) {
 	}
 }
 
+func TestTabsSwitchAndLoadPanels(t *testing.T) {
+	m := loaded()
+	out, cmd := m.Update(tea.KeyPressMsg{Code: '2', Text: "2"})
+	m = out.(Model)
+	if m.tab != tabDecisions || cmd == nil || !m.panels[tabDecisions].loading {
+		t.Fatalf("tab %d cmd %v", m.tab, cmd)
+	}
+	out, _ = m.Update(panelLoadedMsg{tab: tabDecisions, items: []entry{{head: "#1", sub: "s", body: "full body"}}})
+	m = out.(Model)
+	m = press(m, "enter")
+	if m.mode != modeDetail || !m.detail.plain || !strings.Contains(m.render(), "full body") {
+		t.Fatalf("mode %v\n%s", m.mode, m.render())
+	}
+	m = press(m, "q")
+	if m.mode != modeList || m.tab != tabDecisions {
+		t.Fatalf("mode %v tab %d", m.mode, m.tab)
+	}
+	out, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	if out.(Model).tab != tabLearnings {
+		t.Fatalf("tab %d", out.(Model).tab)
+	}
+}
+
 func TestViewFitsNarrowTerminal(t *testing.T) {
 	m := loaded()
 	out, _ := m.Update(tea.WindowSizeMsg{Width: 40, Height: 12})

@@ -15,6 +15,8 @@ type detail struct {
 	showRaw bool
 	err     error
 	id      int
+	plain   bool
+	title   string
 }
 
 func newDetail(id int) detail {
@@ -34,6 +36,9 @@ func (d *detail) set(q recall.Quote) {
 }
 
 func (d *detail) toggle() {
+	if d.plain {
+		return
+	}
 	d.showRaw = !d.showRaw
 	d.refresh()
 	d.vp.GotoTop()

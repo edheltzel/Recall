@@ -63,6 +63,8 @@ type Model struct {
 	err      error
 
 	detail detail
+	tab    int
+	panels [tabCount]panel
 }
 
 func New(client *recall.Client) Model {
@@ -202,6 +204,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.applyFilter()
 		}
 		return m, nil
+	case panelLoadedMsg:
+		p := &m.panels[msg.tab]
+		p.loading, p.loaded, p.err = false, msg.err == nil, msg.err
+		if msg.err == nil {
+			p.items = msg.items
+			p.cursor, p.offset = 0, 0
+		}
+		return m, nil
 	case detailLoadedMsg:
 		if msg.id != m.detail.id {
 			return m, nil
@@ -301,6 +311,17 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	m.status = ""
 	switch key {
+	case "tab":
+		return m, m.switchTab(m.tab + 1)
+	case "shift+tab":
+		return m, m.switchTab(m.tab - 1)
+	case "1", "2", "3", "4", "5":
+		return m, m.switchTab(int(key[0] - '1'))
+	}
+	if m.tab != tabLoa {
+		return m.updatePanelKey(key)
+	}
+	switch key {
 	case "q", "esc":
 		return m, tea.Quit
 	case "j", "down":
@@ -341,6 +362,41 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func (m Model) updatePanelKey(key string) (tea.Model, tea.Cmd) {
+	p := &m.panels[m.tab]
+	switch key {
+	case "q", "esc":
+		return m, tea.Quit
+	case "j", "down":
+		m.panelMove(1)
+	case "k", "up":
+		m.panelMove(-1)
+	case "g", "home":
+		m.panelMove(-len(p.items))
+	case "G", "end":
+		m.panelMove(len(p.items))
+	case "pgdown", "ctrl+d":
+		m.panelMove(m.rows())
+	case "pgup", "ctrl+u":
+		m.panelMove(-m.rows())
+	case "R":
+		p.loading, p.loaded = true, false
+		return m, m.loadPanel(m.tab)
+	case "enter", "l":
+		if len(p.items) == 0 {
+			return m, nil
+		}
+		e := p.items[p.cursor]
+		m.detail = newDetail(0)
+		m.detail.plain = true
+		m.detail.title = e.head
+		m.detail.resize(m.width, max(1, m.height-3))
+		m.detail.set(recall.Quote{Loa: recall.Loa{Body: e.body}})
+		m.mode = modeDetail
+	}
+	return m, nil
+}
+
 func (m Model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
@@ -364,19 +420,23 @@ func (m Model) clip(s string) string {
 
 func (m Model) renderList() string {
 	var b strings.Builder
-	head := "Recall LoA"
-	if m.project != "" {
-		head += " [" + m.project + "]"
-	}
-	head += fmt.Sprintf("  %d/%d", len(m.visible), len(m.all))
-	b.WriteString(m.clip(m.th.title.Render(head)) + "\n")
-	if m.mode == modeFilter || m.filter.Value() != "" {
+	b.WriteString(m.clip(m.tabBar()) + "\n")
+	if m.tab != tabLoa {
+		b.WriteString(m.th.dim.Render(m.clip(fmt.Sprintf("%d items", len(m.panels[m.tab].items)))) + "\n")
+	} else if m.mode == modeFilter || m.filter.Value() != "" {
 		b.WriteString(m.clip(m.filter.View()) + "\n")
 	} else {
-		b.WriteString("\n")
+		head := fmt.Sprintf("%d/%d", len(m.visible), len(m.all))
+		if m.project != "" {
+			head += " [" + m.project + "]"
+		}
+		b.WriteString(m.th.dim.Render(m.clip(head)) + "\n")
 	}
 
 	body := m.renderRows()
+	if m.tab != tabLoa {
+		body = m.renderPanelRows()
+	}
 	b.WriteString(body)
 	used := strings.Count(body, "\n")
 	for i := used; i < m.height-3; i++ {
@@ -456,7 +516,10 @@ func (m Model) footer() string {
 		}
 		return m.th.ok.Render(m.status)
 	}
-	return m.th.bar.Render("j/k move  enter open  / filter  p project  w write  R reload  q quit")
+	if m.tab != tabLoa {
+		return m.th.bar.Render("tab switch  j/k move  enter open  R reload  q quit")
+	}
+	return m.th.bar.Render("tab switch  j/k move  enter open  / filter  p project  w write  q quit")
 }
 
 func (m Model) renderDetail() string {
@@ -466,10 +529,16 @@ func (m Model) renderDetail() string {
 	if d.loaded {
 		title += " " + d.quote.Title
 	}
+	if d.plain {
+		title = d.title
+	}
 	b.WriteString(m.clip(m.th.title.Render(title)) + "\n")
 	view := "extract"
 	if d.showRaw {
 		view = "raw quote"
+	}
+	if d.plain {
+		view = "detail"
 	}
 	b.WriteString(m.th.dim.Render(m.clip(view)) + "\n")
 	switch {

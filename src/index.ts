@@ -293,10 +293,12 @@ program
   .description('Show recent records (messages, decisions, learnings, breadcrumbs, loa, sessions, docs, telos, all)')
   .option('-p, --project <name>', 'Filter by project')
   .option('-l, --limit <n>', 'Max results', '10')
-  .action((table, options) => {
-    runRecent(table, {
+  .option('--json', 'Emit decisions or learnings as a JSON array (see docs/tui-contract.md)')
+    .action((table, options) => {
+      runRecent(table, {
       project: options.project,
-      limit: parseInt(options.limit, 10)
+        limit: parseInt(options.limit, 10),
+      json: options.json,
     });
     closeDb();
   });
@@ -325,9 +327,10 @@ program
 program
   .command('stats')
   .description('Show database statistics')
-  .action(() => {
-    runStats();
-    closeDb();
+  .option('--json', 'Emit counts as JSON (see docs/tui-contract.md)')
+    .action((options) => {
+    runStats(options.json);
+      closeDb();
   });
 
 // recall import
@@ -823,8 +826,9 @@ program
   .command('doctor')
   .description('Run health checks on all memory subsystems')
   .option('--fix', 'Re-create missing/drifted symlinks (back up drifted files first)')
-  .action(async (options) => {
-    await runDoctor({ fix: !!options.fix });
+  .option('--json', 'Emit check results as JSON (see docs/tui-contract.md)')
+    .action(async (options) => {
+    await runDoctor({ fix: !!options.fix, json: !!options.json });
     closeDb();
   });
 

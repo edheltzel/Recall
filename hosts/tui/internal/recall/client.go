@@ -63,13 +63,14 @@ func (l Loa) Date() string {
 }
 
 type Client struct {
-	Bin          string
-	Timeout      time.Duration
-	WriteTimeout time.Duration
+	Bin           string
+	Timeout       time.Duration
+	WriteTimeout  time.Duration
+	DoctorTimeout time.Duration
 }
 
 func New(bin string) *Client {
-	return &Client{Bin: bin, Timeout: 20 * time.Second, WriteTimeout: 5 * time.Minute}
+	return &Client{Bin: bin, Timeout: 20 * time.Second, WriteTimeout: 5 * time.Minute, DoctorTimeout: 90 * time.Second}
 }
 
 func (c *Client) run(ctx context.Context, timeout time.Duration, args ...string) ([]byte, error) {
@@ -126,6 +127,79 @@ func (c *Client) Write(ctx context.Context, title, project, tags string) (string
 	}
 	out, err := c.run(ctx, c.WriteTimeout, args...)
 	return strings.TrimSpace(string(out)), err
+}
+
+type Decision struct {
+	ID         *int    `json:"id"`
+	CreatedAt  *string `json:"created_at"`
+	Project    *string `json:"project"`
+	Category   *string `json:"category"`
+	Status     string  `json:"status"`
+	Confidence *string `json:"confidence"`
+	Decision   string  `json:"decision"`
+	Reasoning  *string `json:"reasoning"`
+	Alternates *string `json:"alternatives"`
+}
+
+type Learning struct {
+	ID         *int    `json:"id"`
+	CreatedAt  *string `json:"created_at"`
+	Project    *string `json:"project"`
+	Category   *string `json:"category"`
+	Confidence *string `json:"confidence"`
+	Tags       *string `json:"tags"`
+	Problem    string  `json:"problem"`
+	Solution   *string `json:"solution"`
+	Prevention *string `json:"prevention"`
+}
+
+type Check struct {
+	Label   string `json:"label"`
+	Status  string `json:"status"`
+	Message string `json:"message"`
+}
+
+type Health struct {
+	Checks  []Check `json:"checks"`
+	Passing int     `json:"passing"`
+	Total   int     `json:"total"`
+}
+
+func (c *Client) Decisions(ctx context.Context, limit int) ([]Decision, error) {
+	var out []Decision
+	err := c.json(ctx, &out, "recent", "decisions", "--json", "--limit", strconv.Itoa(limit))
+	return out, err
+}
+
+func (c *Client) Learnings(ctx context.Context, limit int) ([]Learning, error) {
+	var out []Learning
+	err := c.json(ctx, &out, "recent", "learnings", "--json", "--limit", strconv.Itoa(limit))
+	return out, err
+}
+
+func (c *Client) Stats(ctx context.Context) (map[string]any, error) {
+	var out map[string]any
+	err := c.json(ctx, &out, "stats", "--json")
+	return out, err
+}
+
+func (c *Client) Doctor(ctx context.Context) (Health, error) {
+	data, err := c.run(ctx, c.DoctorTimeout, "doctor", "--json")
+	if err != nil {
+		return Health{}, err
+	}
+	var out Health
+	if err := json.Unmarshal(data, &out); err != nil {
+		return Health{}, fmt.Errorf("recall doctor: unexpected output: %w", err)
+	}
+	return out, nil
+}
+
+func Str(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
 }
 
 func (c *Client) Check(ctx context.Context) error {
