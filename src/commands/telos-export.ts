@@ -1,6 +1,6 @@
 import { createHash } from 'crypto';
 import { getDb } from '../db/connection.js';
-import { ownerLine, resolveExportFolder, writeNotes } from './learnings-export.js';
+import { ownerLine, recordLine, resolveExportFolder, writeNotes } from './learnings-export.js';
 
 type TelosExportOptions = {
   dir?: string;
@@ -25,7 +25,7 @@ function safeCode(code: string): string {
 }
 
 function identityOf(row: TelosNote): string {
-  return `created_at: ${JSON.stringify(row.created_at)}`;
+  return recordLine(row.code, row.created_at);
 }
 
 function renderTelos(row: TelosNote, owner: string): string {

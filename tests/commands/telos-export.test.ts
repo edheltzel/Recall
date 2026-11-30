@@ -69,6 +69,17 @@ describe('recall telos export', () => {
     for (const n of names) expect(n).toContain('_h');
   });
 
+  test('codes that differ only in case are refused instead of sharing a file', () => {
+    const db = new Database(env.RECALL_DB_PATH!);
+    db.prepare("INSERT INTO telos (code, type, title, content) VALUES ('m0', 'mission', 'lower', 'lower')").run();
+    db.close();
+    const dir = join(temp, 'Case');
+    const result = run('telos', 'export', '--dir', dir);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('same note');
+    expect(existsSync(dir)).toBe(false);
+  });
+
   test('dry run writes nothing and does not store the folder', () => {
     const dir = join(temp, 'Preview');
     expect(run('telos', 'export', '--dir', dir, '--dry-run').status).toBe(0);
