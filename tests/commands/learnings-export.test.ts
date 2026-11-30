@@ -154,8 +154,9 @@ describe('recall learnings export', () => {
     expect(run('--since', '24h', '--dir', dir).status).toBe(0);
     const note = join(dir, `recall-learning-${second}.md`);
     const before = readFileSync(note, 'utf8');
+    const createdAt = (db.prepare('SELECT created_at FROM learnings WHERE id = ?').get(second) as { created_at: string } | null)?.created_at ?? new Date().toISOString();
     db.prepare('DELETE FROM learnings WHERE id = ?').run(second);
-    db.prepare('INSERT INTO learnings (id, created_at, problem) VALUES (?, ?, ?)').run(second, new Date(Date.now() - 1_800_000).toISOString(), 'Restored different learning');
+    db.prepare('INSERT INTO learnings (id, created_at, problem) VALUES (?, ?, ?)').run(second, createdAt, 'Restored different learning');
     expect(run('--since', '24h').status).not.toBe(0);
     expect(readFileSync(note, 'utf8')).toBe(before);
   });
