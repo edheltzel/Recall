@@ -132,36 +132,93 @@ func TestEmptyListNavigationNeverGoesNegative(t *testing.T) {
 	}
 }
 
+const longTitle = "a long title for the curated entry written at the end of the week"
+
 func TestWriteConfirmNamesEveryProject(t *testing.T) {
 	m := loaded()
 	m = press(m, "p")
 	m = press(m, "w")
-	for _, r := range "hello" {
+	for _, r := range longTitle {
 		m = press(m, string(r))
 	}
 	m = press(m, "enter")
-	view := m.footer()
-	if !strings.Contains(view, "every project") || !strings.Contains(view, "file it under a") {
-		t.Fatalf("confirm must say all projects are sent and where it is filed: %s", view)
+	for _, w := range []int{40, 80} {
+		next, _ := m.Update(tea.WindowSizeMsg{Width: w, Height: 24})
+		view := strings.Join(strings.Fields(recall.Sanitize(next.(Model).render())), " ")
+		for _, want := range []string{"from every project, to fabric", "Title: " + longTitle, "Filed under: a", "y/enter write"} {
+			if !strings.Contains(view, want) {
+				t.Fatalf("width %d: confirm hides %q:\n%s", w, want, view)
+			}
+		}
 	}
 }
 
-func TestWriteReportsSkippedWriteHonestly(t *testing.T) {
+func TestTinyTerminalNeverWritesWithoutTheWarning(t *testing.T) {
 	m := loaded()
-	next, _ := m.Update(writeDoneMsg{out: "No new messages since last LoA entry."})
+	m = press(m, "p")
+	m = press(m, "w")
+	for _, r := range strings.Repeat("long title ", 100) {
+		m = press(m, string(r))
+	}
+	m = press(m, "enter")
+	for _, size := range [][2]int{{40, 3}, {40, 24}} {
+		next, _ := m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		mm := next.(Model)
+		view := mm.render()
+		if lines := strings.Count(view, "\n") + 1; lines > size[1] {
+			t.Fatalf("%dx%d: %d lines overflow", size[0], size[1], lines)
+		}
+		flat := strings.Join(strings.Fields(recall.Sanitize(view)), " ")
+		shown := strings.Contains(flat, "from every project, to fabric") && strings.Contains(flat, "Filed under: a") && strings.Contains(flat, "y/enter write")
+		out, cmd := mm.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
+		wrote := out.(Model).mode == modeWriting && cmd != nil
+		if wrote != shown {
+			t.Fatalf("%dx%d: wrote=%v but warning shown=%v:\n%s", size[0], size[1], wrote, shown, flat)
+		}
+		if size[1] == 24 && !wrote {
+			t.Fatalf("40x24 should fit the warning with a capped title:\n%s", flat)
+		}
+	}
+}
+
+func TestWriteReportsItsOwnOutcome(t *testing.T) {
+	m := loaded()
+	next, cmd := m.Update(writeDoneMsg{res: recall.WriteResult{Written: false}})
 	m = next.(Model)
-	next, _ = m.Update(listLoadedMsg{items: m.all})
-	m = next.(Model)
-	if !strings.Contains(m.status, "Nothing written") || m.status == "LoA written" {
+	if !strings.Contains(m.status, "Nothing written") || cmd != nil {
 		t.Fatalf("status %q", m.status)
 	}
-
-	next, _ = m.Update(writeDoneMsg{out: "ok"})
-	m = next.(Model)
-	grown := append([]recall.Loa{{ID: ip(9), Title: "new"}}, m.all...)
+	grown := append([]recall.Loa{{ID: ip(9), Title: "from another process"}}, m.all...)
 	next, _ = m.Update(listLoadedMsg{items: grown})
-	if got := next.(Model).status; got != "LoA written" {
+	if got := next.(Model).status; !strings.Contains(got, "Nothing written") {
+		t.Fatalf("another process's entry was claimed: %q", got)
+	}
+
+	next, cmd = m.Update(writeDoneMsg{res: recall.WriteResult{Written: true, ID: ip(12)}})
+	if got := next.(Model).status; got != "LoA #12 written" || cmd == nil {
 		t.Fatalf("status %q", got)
+	}
+}
+
+func TestProjectsThatOnlyDifferInControlCharsStayDistinct(t *testing.T) {
+	m := New(recall.New("recall"))
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	next, _ = next.Update(listLoadedMsg{items: []recall.Loa{
+		{ID: ip(1), Title: "one", Project: sp("team")},
+		{ID: ip(2), Title: "two", Project: sp("team")},
+	}})
+	m = next.(Model)
+	if got := m.projects(); len(got) != 2 {
+		t.Fatalf("projects %q", got)
+	}
+	for m.project != "team" {
+		m = press(m, "p")
+	}
+	if len(m.visible) != 1 || m.visible[0].Title != "two" {
+		t.Fatalf("visible %+v", m.visible)
+	}
+	if view := m.render(); !strings.Contains(view, "[te\\ram]") || strings.Contains(view, "\r") {
+		t.Fatalf("project not shown distinctly: %q", view)
 	}
 }
 
@@ -176,7 +233,7 @@ func TestHostileStoredTextNeverReachesTheTerminal(t *testing.T) {
 	m = next.(Model)
 	check := func(label, view string) {
 		t.Helper()
-		for _, bad := range []string{"52;c;", "[2J", "\x07", "\r"} {
+		for _, bad := range []string{"\x1b]52;c;", "\x1b[2J", "\x07", "\r"} {
 			if strings.Contains(view, bad) {
 				t.Fatalf("%s leaks %q: %q", label, bad, view)
 			}

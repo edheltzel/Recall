@@ -1,5 +1,5 @@
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
-import { runLoaList, runLoaShow, runLoaQuote } from '../../src/commands/loa.js';
+import { runLoa, runLoaList, runLoaShow, runLoaQuote } from '../../src/commands/loa.js';
 import { runSearch } from '../../src/commands/search.js';
 import { runRecent } from '../../src/commands/recent.js';
 import { runStats } from '../../src/commands/stats.js';
@@ -68,6 +68,12 @@ describe('--json contract (docs/tui-contract.md)', () => {
     expect(rec.messages_pruned).toBe(0);
     expect(rec.messages.map((m: { role: string }) => m.role)).toEqual(['user', 'assistant']);
     expect(Object.keys(rec.messages[0]).sort()).toEqual(['content', 'id', 'role', 'timestamp']);
+  });
+
+  test('loa write --json reports a skipped write as one JSON object', async () => {
+    await runLoa('Nothing new', { json: true, project: 'demo' });
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0])).toEqual({ written: false, id: null, project: 'demo', message_count: 0 });
   });
 
   test('recent decisions/learnings --json emit stable key sets', () => {

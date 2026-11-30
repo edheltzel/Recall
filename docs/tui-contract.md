@@ -42,4 +42,4 @@ One object: `database` (string) plus every numeric count from `recall stats` (`s
 
 ## Write path
 
-`recall loa write <title> [-p project] [-t tags]` calls the fabric Extractor and prints text. The TUI treats exit code 0 as success and shows stderr otherwise.
+`recall loa write <title> [-p project] [-t tags] --json` calls the fabric Extractor and prints one object: `{written, id, project, message_count}`. `written` is false and `id` is null when there were no new messages. Without `--json` it prints text. Failures exit non-zero with the reason on stderr.

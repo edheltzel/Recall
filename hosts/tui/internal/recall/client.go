@@ -16,7 +16,7 @@ import (
 type Loa struct {
 	ID         *int    `json:"id"`
 	Title      string  `json:"title"`
-	Project    *string `json:"project"`
+	Project    *string `json:"project" sanitize:"-"`
 	ParentID   *int    `json:"parent_loa_id"`
 	Count      int     `json:"message_count"`
 	RangeStart *int    `json:"message_range_start"`
@@ -119,7 +119,14 @@ func (c *Client) Quote(ctx context.Context, id int) (Quote, error) {
 	return out, err
 }
 
-func (c *Client) Write(ctx context.Context, title, project, tags string) (string, error) {
+type WriteResult struct {
+	Written bool    `json:"written"`
+	ID      *int    `json:"id"`
+	Project *string `json:"project" sanitize:"-"`
+	Count   int     `json:"message_count"`
+}
+
+func (c *Client) Write(ctx context.Context, title, project, tags string) (WriteResult, error) {
 	args := []string{"loa", "write", title}
 	if project != "" {
 		args = append(args, "--project", project)
@@ -127,8 +134,16 @@ func (c *Client) Write(ctx context.Context, title, project, tags string) (string
 	if tags != "" {
 		args = append(args, "--tags", tags)
 	}
-	out, err := c.run(ctx, c.WriteTimeout, args...)
-	return strings.TrimSpace(Sanitize(string(out))), err
+	args = append(args, "--json")
+	var out WriteResult
+	data, err := c.run(ctx, c.WriteTimeout, args...)
+	if err != nil {
+		return out, err
+	}
+	if err := json.Unmarshal(data, &out); err != nil {
+		return out, fmt.Errorf("recall loa write: unexpected output: %w", err)
+	}
+	return out, nil
 }
 
 type Decision struct {
