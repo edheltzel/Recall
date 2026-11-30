@@ -12,6 +12,31 @@ note in the 0.9.0 entry.
 
 ## [Unreleased]
 
+## [0.10.3] - 2026-11-30
+
+### Added
+- **`recall browse`**: read-only terminal dashboard over memory, with a plain listing when stdout is not a TTY. `recent`, `show` and `stats` share its display helpers. (#349, #351)
+- **`recall-tui`**: optional Go dashboard in `hosts/tui` with LoA, Decisions, Learnings, Stats and Doctor tabs. It only calls the CLI. `--json` output on `loa list|show|quote|write`, `search`, `recent decisions|learnings`, `stats` and `doctor` is documented in [the TUI contract](docs/tui-contract.md). Not installed by `install.sh`. (#352, #353)
+- **Cross-project learned tail**: `recall learn` writes notes that hold across projects into the managed `<!-- recall:begin -->` block, and `recall promote --json` plus the `do-recall-promote` skill list candidates for GAP's policy. (#346)
+- **Global L1 slots**: with `RECALL_L1_GLOBAL_SLOTS` on and a git remote present, session start reserves up to 3 L1 slots for global records. Off by default. (#342)
+- **Empryo session capture** through the existing Claude Stop hook, plus bounded history capture for a manually configured SessionEnd hook. (#341)
+- **omp background Curated LoA**: after a successful omp capture, `recall loa omp-end` refreshes that session's Curated entry when it is missing or stale. (#340)
+- **omp live dump**: a confirmed `recall_dump` tool in omp saves the live branch, and `recall dump --stdin` takes validated, size-limited input. (#331)
+- **GAP utility manifest**: `gap-utility.toml` declares Recall's install, uninstall (keeps databases) and doctor hooks for GAP. (#345)
+
+### Changed
+- **SQLite locking**: every connection sets a 5-second busy timeout before WAL setup, and writers keep at most 64 MiB of WAL after a reset. (#335)
+- **Backups**: install and update keep the newest two full snapshots plus `latest`, and CLI backup paths follow the current `HOME`. (#330)
+
+### Fixed
+- **Schema**: fresh databases include `confidence` on decisions and learnings, matching migrated ones. (#332)
+- **Search**: CLI semantic and hybrid search skip embeddings with the wrong dimensions, warn once, and fall back to keyword search. (#334)
+- **omp capture**: oversized conversations are trimmed to fit the payload limit, after secrets are scrubbed. (#337)
+- **MCP template**: `templates/mcp.json.template` registers `recall-mcp`. (#338)
+
+### Security
+- **Scrubbing**: learning tags go through the same secret scrub as other explicit writes, and dump messages are scrubbed before storage. (#333, #331)
+
 ## [0.10.2] - 2026-10-13
 
 ### Added
