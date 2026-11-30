@@ -277,11 +277,21 @@ describe('install.sh configure_hooks()', () => {
       `bun run ${claudeDir}/hooks/UserAlias.ts`,
     ];
     const canonicalDir = seedRetired(others);
+    symlinkSync(join(claudeDir, 'hooks', 'RecallTelosSync.ts'), join(claudeDir, 'hooks', 'UserAlias.ts'));
     expect(runConfigureHooks().status).toBe(0);
     const start = hooksForEvent(readSettings(), 'SessionStart');
     for (const c of others) expect(start).toContain(c);
     expect(start).not.toContain(`bun run ${claudeDir}/hooks/RecallTelosSync.ts`);
     expect(existsSync(join(claudeDir, 'hooks', 'RecallTelosSync.ts'))).toBe(true);
+    expect(existsSync(join(canonicalDir, 'RecallTelosSync.ts'))).toBe(true);
+  });
+
+  test('retired RecallTelosSync: an alias to the managed script keeps the files', () => {
+    const canonicalDir = seedRetired([`bun run ${claudeDir}/hooks/UserAlias.ts`]);
+    symlinkSync(join(claudeDir, 'hooks', 'RecallTelosSync.ts'), join(claudeDir, 'hooks', 'UserAlias.ts'));
+    expect(runConfigureHooks().status).toBe(0);
+    expect(hooksForEvent(readSettings(), 'SessionStart')).toContain(`bun run ${claudeDir}/hooks/UserAlias.ts`);
+    expect(existsSync(join(claudeDir, 'hooks', 'UserAlias.ts'))).toBe(true);
     expect(existsSync(join(canonicalDir, 'RecallTelosSync.ts'))).toBe(true);
   });
 

@@ -2360,7 +2360,8 @@ recall_retire_hooks() {
     if ! keep="$(SETTINGS_FILE="$settings_file" HOOKS_DIR="$CLAUDE_DIR/hooks" CANON_DIR="$RECALL_SHARED_HOOKS_DIR" RETIRED="${RECALL_RETIRED_HOOKS[*]}" JSONC_LIB="$_RECALL_JSONC_LIB" bun -e '
       const { readJsoncObject, validateClaudeConfigShape, writeJsonAtomic } = await import(process.env.JSONC_LIB);
       const { dirname, resolve } = await import("node:path");
-      const { lstatSync, readlinkSync } = await import("node:fs");
+      const { lstatSync, readlinkSync, realpathSync } = await import("node:fs");
+      const realOf = q => { try { return realpathSync.native(q); } catch { return null; } };
       const file = process.env.SETTINGS_FILE;
       const cfg = readJsoncObject(file, true);
       validateClaudeConfigShape(cfg);
@@ -2392,7 +2393,13 @@ recall_retire_hooks() {
           const inner = (entry && entry.hooks) || [];
           const left = inner.filter(h => !retiredBy(h));
           for (const h of left) {
-            for (const n of names) if (typeof h?.command === "string" && new RegExp(n + "\\.ts(?![\\w.])").test(h.command)) keep.add(n);
+            if (typeof h?.command !== "string") continue;
+            const args = h.command.trim().split(/\s+/).filter(a => a.startsWith("/") || a.startsWith("."));
+            const reals = new Set(args.map(realOf).filter(Boolean));
+            for (const n of names) {
+              const managed = realOf(process.env.HOOKS_DIR + "/" + n + ".ts");
+              if (new RegExp(n + "\\.ts(?![\\w.])").test(h.command) || (managed && reals.has(managed))) keep.add(n);
+            }
           }
           if (left.length === inner.length) { kept.push(entry); continue; }
           changed = true;
