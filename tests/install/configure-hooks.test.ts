@@ -245,6 +245,11 @@ describe('install.sh configure_hooks()', () => {
     writeFileSync(join(canonicalDir, 'RecallTelosSync.ts'), '// old');
     symlinkSync(join(canonicalDir, 'RecallTelosSync.ts'), join(claudeDir, 'hooks', 'RecallTelosSync.ts'));
     writeFileSync(join(claudeDir, 'hooks', 'UserTelos.ts'), '// user');
+    mkdirSync(join(claudeDir, 'hooks', 'real'));
+    const outside = join(recallDir, 'outside', 'sub');
+    mkdirSync(outside, { recursive: true });
+    writeFileSync(join(recallDir, 'outside', 'RecallTelosSync.ts'), '// external');
+    symlinkSync(outside, join(claudeDir, 'hooks', 'ext'));
     writeFileSync(settingsFile, JSON.stringify({
       hooks: {
         SessionStart: [
@@ -254,6 +259,9 @@ describe('install.sh configure_hooks()', () => {
           { matcher: '', hooks: [{ type: 'command', command: 'bun run /mine/hooks/RecallTelosSync.ts' }] },
           { matcher: '', hooks: [{ type: 'command', command: 'bun run .claude/hooks/RecallTelosSync.ts' }] },
           { matcher: '', hooks: [{ type: 'command', command: `bun run ${claudeDir}/hooks/x/../RecallTelosSync.ts` }] },
+          { matcher: '', hooks: [{ type: 'command', command: `bun run ${claudeDir}/hooks/real/../RecallTelosSync.ts` }] },
+          { matcher: '', hooks: [{ type: 'command', command: `bun run ${claudeDir}/../.claude/hooks/RecallTelosSync.ts` }] },
+          { matcher: '', hooks: [{ type: 'command', command: `bun run ${claudeDir}/hooks/ext/../RecallTelosSync.ts` }] },
           { matcher: '', hooks: [{ type: 'command', command: `bun run ${claudeDir}/hooks/RecallTelosSync.ts.bak` }] },
         ],
       },
@@ -269,6 +277,9 @@ describe('install.sh configure_hooks()', () => {
     expect(start).toContain('bun run /mine/hooks/RecallTelosSync.ts');
     expect(start).toContain('bun run .claude/hooks/RecallTelosSync.ts');
     expect(start).toContain(`bun run ${claudeDir}/hooks/x/../RecallTelosSync.ts`);
+    expect(start).not.toContain(`bun run ${claudeDir}/hooks/real/../RecallTelosSync.ts`);
+    expect(start).not.toContain(`bun run ${claudeDir}/../.claude/hooks/RecallTelosSync.ts`);
+    expect(start).toContain(`bun run ${claudeDir}/hooks/ext/../RecallTelosSync.ts`);
     expect(start).toContain(`bun run ${claudeDir}/hooks/RecallTelosSync.ts.bak`);
     expect(start.some(c => c.includes('RecallStart'))).toBe(true);
     expect(existsSync(join(claudeDir, 'hooks', 'RecallTelosSync.ts'))).toBe(false);

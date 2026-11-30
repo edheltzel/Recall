@@ -2356,25 +2356,48 @@ RECALL_RETIRED_HOOKS=(RecallTelosSync)
 recall_retire_hooks() {
   local settings_file="$CLAUDE_DIR/settings.json"
   local hook
-  for hook in "${RECALL_RETIRED_HOOKS[@]}"; do
-    recall_unlink_if_managed "$CLAUDE_DIR/hooks/$hook.ts"
-    rm -f "$RECALL_SHARED_HOOKS_DIR/$hook.ts"
-  done
-  [[ -f "$settings_file" ]] || return 0
-  if SETTINGS_FILE="$settings_file" HOOKS_DIR="$CLAUDE_DIR/hooks" RETIRED="${RECALL_RETIRED_HOOKS[*]}" JSONC_LIB="$_RECALL_JSONC_LIB" bun -e '
+  if [[ -f "$settings_file" ]] && ! SETTINGS_FILE="$settings_file" HOOKS_DIR="$CLAUDE_DIR/hooks" RETIRED="${RECALL_RETIRED_HOOKS[*]}" JSONC_LIB="$_RECALL_JSONC_LIB" bun -e '
     const { readJsoncObject, validateClaudeConfigShape, writeJsonAtomic } = await import(process.env.JSONC_LIB);
     const file = process.env.SETTINGS_FILE;
     const retired = process.env.RETIRED.split(" ").filter(Boolean);
     const cfg = readJsoncObject(file, true);
     validateClaudeConfigShape(cfg);
     if (!cfg.hooks) process.exit(0);
-    const { isAbsolute, normalize } = await import("node:path");
-    const owned = new Set(retired.map(n => normalize(process.env.HOOKS_DIR + "/" + n + ".ts")));
-    const target = p => isAbsolute(p) && !p.split("/").includes("..") ? normalize(p) : null;
+    const { isAbsolute, normalize, dirname, join } = await import("node:path");
+    const { lstatSync, readlinkSync } = await import("node:fs");
+    const real = (p, depth = 0) => {
+      if (depth > 40) return null;
+      let cur = "/";
+      const segs = p.split("/").filter(s => s && s !== ".");
+      for (let i = 0; i < segs.length; i++) {
+        if (segs[i] === "..") { cur = dirname(cur); continue; }
+        const next = join(cur, segs[i]);
+        let st;
+        try { st = lstatSync(next); } catch { return null; }
+        if (st.isSymbolicLink()) {
+          const link = readlinkSync(next);
+          const base = real(isAbsolute(link) ? link : join(cur, link), depth + 1);
+          if (!base) return null;
+          return segs.length - i - 1 > 0 ? real(base + "/" + segs.slice(i + 1).join("/"), depth + 1) : base;
+        }
+        if (i < segs.length - 1 && !st.isDirectory()) return null;
+        cur = next;
+      }
+      return cur;
+    };
+    const managed = retired.map(n => process.env.HOOKS_DIR + "/" + n + ".ts");
+    const ownedReal = new Set(managed.map(p => real(p)).filter(Boolean));
+    const ownedPath = new Set(managed.map(normalize));
+    const target = p => {
+      if (!isAbsolute(p)) return false;
+      const resolved = real(p);
+      if (resolved) return ownedReal.has(resolved);
+      return !p.split("/").includes("..") && ownedPath.has(normalize(p));
+    };
     const isRetired = h => {
       if (!h || typeof h.command !== "string") return false;
       const parts = h.command.trim().split(/\s+/);
-      return parts.length === 3 && parts[1] === "run" && /(^|\/)bun$/.test(parts[0]) && owned.has(target(parts[2]));
+      return parts.length === 3 && parts[1] === "run" && /(^|\/)bun$/.test(parts[0]) && target(parts[2]);
     };
     let changed = false;
     for (const event of Object.keys(cfg.hooks)) {
@@ -2390,10 +2413,13 @@ recall_retire_hooks() {
     }
     if (changed) writeJsonAtomic(file, cfg);
   '; then
-    return 0
+    log_error "Failed to remove retired hooks from $settings_file (existing config is invalid - left unchanged)"
+    return 1
   fi
-  log_error "Failed to remove retired hooks from $settings_file (existing config is invalid - left unchanged)"
-  return 1
+  for hook in "${RECALL_RETIRED_HOOKS[@]}"; do
+    recall_unlink_if_managed "$CLAUDE_DIR/hooks/$hook.ts"
+    rm -f "$RECALL_SHARED_HOOKS_DIR/$hook.ts"
+  done
 }
 
 # Back-compat wrapper: preserves the `configure_hooks` entry point that older
