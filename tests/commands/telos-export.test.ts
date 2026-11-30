@@ -55,6 +55,19 @@ describe('recall telos export', () => {
     expect(JSON.parse(learnings.stdout).directory).toBe(dir);
   });
 
+  test('very long codes get bounded, distinct note names', () => {
+    const db = new Database(env.RECALL_DB_PATH!);
+    const long = 'X'.repeat(300);
+    db.prepare("INSERT INTO telos (code, type, title, content) VALUES (?, 'goal', 'a', 'a')").run(long + 'A');
+    db.prepare("INSERT INTO telos (code, type, title, content) VALUES (?, 'goal', 'b', 'b')").run(long + 'B');
+    db.close();
+    const dir = join(temp, 'Long');
+    expect(run('telos', 'export', '--dir', dir).status).toBe(0);
+    const names = readdirSync(dir).filter(n => n.startsWith('recall-telos-X'));
+    expect(names).toHaveLength(2);
+    for (const n of names) expect(n.length).toBeLessThan(120);
+  });
+
   test('dry run writes nothing and does not store the folder', () => {
     const dir = join(temp, 'Preview');
     expect(run('telos', 'export', '--dir', dir, '--dry-run').status).toBe(0);

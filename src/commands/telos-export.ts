@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { getDb } from '../db/connection.js';
 import { ownerLine, resolveExportFolder, writeNotes } from './learnings-export.js';
 
@@ -17,7 +18,9 @@ type TelosNote = {
 };
 
 function safeCode(code: string): string {
-  return code.replace(/[^A-Za-z0-9-]/g, c => '_' + c.codePointAt(0)!.toString(16).padStart(2, '0'));
+  const encoded = code.replace(/[^A-Za-z0-9-]/g, c => '_' + c.codePointAt(0)!.toString(16).padStart(2, '0'));
+  if (encoded.length <= 80) return encoded;
+  return encoded.slice(0, 60) + '-' + createHash('sha256').update(code).digest('hex').slice(0, 16);
 }
 
 function renderTelos(row: TelosNote, owner: string): string {
@@ -36,7 +39,7 @@ function renderTelos(row: TelosNote, owner: string): string {
 export function runTelosExport(options: TelosExportOptions): void {
   const directory = resolveExportFolder(options.dir);
   const rows = getDb().prepare('SELECT code, type, category, title, content, updated_at FROM telos ORDER BY type, code').all() as TelosNote[];
-  const owner = ownerLine();
+  const owner = ownerLine(!options.dryRun);
   const files = writeNotes(directory, rows.map(row => ({ filename: `recall-telos-${safeCode(row.code)}.md`, content: renderTelos(row, owner) })), owner, options);
   const result = { directory, dry_run: !!options.dryRun, count: rows.length, files };
   if (options.json) console.log(JSON.stringify(result));
