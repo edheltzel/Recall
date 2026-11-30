@@ -1,5 +1,5 @@
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
-import { mkdtempSync, writeFileSync } from 'fs';
+import { mkdtempSync, readdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { runTelosAdd, runTelosUpdate, runTelosList, runImportTelos } from '../../src/commands/import-telos.js';
@@ -99,5 +99,36 @@ describe('recall telos writer', () => {
       { code: 'GOALS', type: 'goal', title: 'Kept goal', content: 'Kept goal' },
       { code: 'MISSION', type: 'mission', title: 'My mission', content: '# My mission\nfrom file' },
     ]);
+  });
+
+  test('add and update scrub secret-like text before it is stored', () => {
+    const key = 'sk-ant-api03-' + 'A'.repeat(40);
+    runTelosAdd('goal', 'Rotate keys', { content: `old key ${key}` });
+    runTelosUpdate('G0', { title: `new ${key}` });
+    const all = JSON.stringify(rows());
+    expect(all).not.toContain(key);
+    expect(errs.join('\n')).toContain('Redacted');
+  });
+
+  test('list --json returns every row of the requested type, not the first 50 overall', () => {
+    for (let i = 0; i < 55; i++) runTelosAdd('challenge', `c${i}`);
+    runTelosAdd('goal', 'Only goal');
+    out = [];
+    runTelosList({ json: true, type: 'goal' });
+    expect(JSON.parse(out[0]).map((r: { code: string }) => r.code)).toEqual(['G0']);
+    out = [];
+    runTelosList({ json: true });
+    expect(JSON.parse(out[0])).toHaveLength(56);
+  });
+
+  test('import refuses two files that map to the same code and writes nothing', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'telos-'));
+    writeFileSync(join(dir, 'MISSION.md'), '# A');
+    writeFileSync(join(dir, 'mission.md'), '# B');
+    if (readdirSync(dir).length < 2) return;
+    runImportTelos({ dir, yes: true });
+    expect(process.exitCode).toBe(1);
+    expect(errs.join('\n')).toContain('Two files map to TELOS code MISSION');
+    expect(rows()).toEqual([]);
   });
 });

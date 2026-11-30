@@ -104,9 +104,9 @@ Browse and view Library of Alexandria entries.
 
 ### do-recall-telos
 
-Interview the user one question at a time to fill their TELOS (mission, goals, problems, strategies, challenges), or check in on existing entries (still right, outdated, skip). Writes only through `recall telos add` and `recall telos update`. User-invoked only (`disable-model-invocation: true`).
+Interview the user one question at a time to fill their TELOS (mission, goals, problems, strategies, challenges), or check in on existing entries (still right, outdated, skip). Writes only through `recall telos add` and `recall telos update`, which scrub known secret formats like every explicit write. User-invoked only: Claude uses `disable-model-invocation: true`; the Codex adapter sets `allow_implicit_invocation: false`.
 
-**Usage:** `/do-recall-telos` or `/do-recall-telos goals`
+**Usage:** `/do-recall-telos` or `/do-recall-telos goals` in Claude Code and Codex; `/skill:do-recall-telos` in Pi and omp.
 
 ## Installation
 

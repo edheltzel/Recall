@@ -1851,7 +1851,7 @@ recall_verify_install() {
 
   # Hooks
   local hook
-  for hook in RecallExtract RecallStart RecallPreCompact RecallInSession RecallBatchExtract RecallTelosSync RecallClearExtract; do
+  for hook in RecallExtract RecallStart RecallPreCompact RecallInSession RecallBatchExtract RecallClearExtract; do
     local canonical="$RECALL_SHARED_HOOKS_DIR/$hook.ts"
     [[ ! -f "$canonical" ]] && continue
     _check_symlink "$CLAUDE_DIR/hooks/$hook.ts" "$canonical"
@@ -2193,7 +2193,7 @@ _recall_copy_hook_files() {
   mkdir -p "$hooks_dir"
 
   local hook
-  for hook in RecallExtract RecallBatchExtract RecallTelosSync RecallStart RecallPreCompact RecallInSession RecallClearExtract; do
+  for hook in RecallExtract RecallBatchExtract RecallStart RecallPreCompact RecallInSession RecallClearExtract; do
     if [[ -f "$src_dir/$hook.ts" ]]; then
       recall_copy_canonical "$src_dir/$hook.ts" "$RECALL_SHARED_HOOKS_DIR/$hook.ts"
       recall_link "$hooks_dir/$hook.ts" "$RECALL_SHARED_HOOKS_DIR/$hook.ts"
@@ -2316,14 +2316,11 @@ recall_register_all_hooks() {
   local bun_path
   bun_path="$(which bun 2>/dev/null || echo "$HOME/.bun/bin/bun")"
 
+  recall_retire_hooks || return
+
   if [[ -f "$hooks_dir/RecallExtract.ts" ]]; then
     recall_register_hook "Stop" "RecallExtract" \
       "$bun_path run $hooks_dir/RecallExtract.ts" || return
-  fi
-
-  if [[ -f "$hooks_dir/RecallTelosSync.ts" ]]; then
-    recall_register_hook "SessionStart" "RecallTelosSync" \
-      "$bun_path run $hooks_dir/RecallTelosSync.ts" 10000 || return
   fi
 
   if [[ -f "$hooks_dir/RecallStart.ts" ]]; then
@@ -2350,6 +2347,46 @@ recall_register_all_hooks() {
     recall_register_hook "SessionStart" "RecallClearExtract" \
       "$bun_path run $hooks_dir/RecallClearExtract.ts" "" "clear" || return
   fi
+}
+
+RECALL_RETIRED_HOOKS=(RecallTelosSync)
+
+# Remove hooks Recall no longer ships: their settings.json entries, the
+# Recall-managed symlink under ~/.claude/hooks, and the canonical copy.
+recall_retire_hooks() {
+  local settings_file="$CLAUDE_DIR/settings.json"
+  local hook
+  for hook in "${RECALL_RETIRED_HOOKS[@]}"; do
+    recall_unlink_if_managed "$CLAUDE_DIR/hooks/$hook.ts"
+    rm -f "$RECALL_SHARED_HOOKS_DIR/$hook.ts"
+  done
+  [[ -f "$settings_file" ]] || return 0
+  if SETTINGS_FILE="$settings_file" RETIRED="${RECALL_RETIRED_HOOKS[*]}" JSONC_LIB="$_RECALL_JSONC_LIB" bun -e '
+    const { readJsoncObject, validateClaudeConfigShape, writeJsonAtomic } = await import(process.env.JSONC_LIB);
+    const file = process.env.SETTINGS_FILE;
+    const retired = process.env.RETIRED.split(" ").filter(Boolean);
+    const cfg = readJsoncObject(file, true);
+    validateClaudeConfigShape(cfg);
+    if (!cfg.hooks) process.exit(0);
+    const isRetired = h => h && typeof h.command === "string" && retired.some(n => h.command.includes("/" + n + ".ts"));
+    let changed = false;
+    for (const event of Object.keys(cfg.hooks)) {
+      const kept = [];
+      for (const entry of cfg.hooks[event]) {
+        const inner = (entry && entry.hooks) || [];
+        const left = inner.filter(h => !isRetired(h));
+        if (left.length === inner.length) { kept.push(entry); continue; }
+        changed = true;
+        if (left.length > 0) kept.push({ ...entry, hooks: left });
+      }
+      if (kept.length > 0) cfg.hooks[event] = kept; else delete cfg.hooks[event];
+    }
+    if (changed) writeJsonAtomic(file, cfg);
+  '; then
+    return 0
+  fi
+  log_error "Failed to remove retired hooks from $settings_file (existing config is invalid - left unchanged)"
+  return 1
 }
 
 # Back-compat wrapper: preserves the `configure_hooks` entry point that older

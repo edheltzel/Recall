@@ -158,7 +158,6 @@ On Claude Code, the installer copies canonical hooks to `~/.agents/Recall/shared
 | Event | Hook | What it does |
 |-------|------|----------------|
 | `SessionStart` | `RecallStart.ts` | Injects L0 identity + L1 top records (same assembler as `recall start`) |
-| `SessionStart` | `RecallTelosSync.ts` | PAI TELOS auto-import when that directory exists; otherwise exits immediately |
 | `SessionStart` (`clear`) | `RecallClearExtract.ts` | Extracts the previous session when `/clear` ends it without `Stop` |
 | `Stop` | `RecallExtract.ts` | Extracts the session, and shells ambient text to `recall capture`. Without hooks, run `bun hooks/lib/hosts/claude/ambient-capture.ts` |
 | `PreCompact` | `RecallPreCompact.ts` | Flushes in-flight messages before compaction |

@@ -15,7 +15,7 @@ Fill the user's TELOS in Recall by interview, or check in on what is already the
 
 ## Start
 
-Run `recall telos list --json`. It prints an array of `{code, type, category, title, content, created_at, updated_at}`.
+Run `recall telos list --json` (add `-t <type>` when the user named a section). It prints every matching row as an array of `{code, type, category, title, content, created_at, updated_at}`.
 
 - Empty array: run **Capture**.
 - Rows present: run **Check-in**. Never restart the full interview over existing rows.

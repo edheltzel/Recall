@@ -3,6 +3,7 @@
 import { readFileSync, existsSync, readdirSync } from 'fs';
 import { join, basename, resolve } from 'path';
 import { getDb } from '../db/connection.js';
+import { scrubFreeText } from '../lib/memory.js';
 
 export const TELOS_TYPES = ['identity', 'problem', 'mission', 'goal', 'challenge', 'strategy', 'project', 'skill', 'aspiration', 'metric', 'other'] as const;
 export type TelosType = typeof TELOS_TYPES[number];
@@ -57,6 +58,10 @@ function fail(message: string): void {
   process.exitCode = 1;
 }
 
+function warnRedactions(kinds: string[]): void {
+  if (kinds.length > 0) console.error(`Redacted secret-like text before saving: ${kinds.join(', ')}`);
+}
+
 export function isTelosType(value: string): value is TelosType {
   return (TELOS_TYPES as readonly string[]).includes(value);
 }
@@ -77,12 +82,13 @@ export function nextTelosCode(type: TelosType): string {
   return `${prefix}${top + 1}`;
 }
 
-function insertTelos(entry: TelosEntry): number {
-  const result = getDb().prepare(`
+function insertTelos(raw: TelosEntry): string[] {
+  const { record: entry, redactions } = scrubFreeText(raw, ['title', 'content', 'category']);
+  getDb().prepare(`
     INSERT INTO telos (code, type, category, title, content, parent_code, source_file)
     VALUES (?, ?, ?, ?, ?, ?, ?)
   `).run(entry.code, entry.type, entry.category, entry.title, entry.content, null, entry.sourceFile);
-  return Number(result.lastInsertRowid);
+  return redactions;
 }
 
 function telosRecord(row: TelosRow) {
@@ -120,7 +126,7 @@ export function runTelosAdd(type: string, title: string, options: TelosAddOption
     fail(`TELOS ${existing.code} already exists ("${existing.title}"). Nothing changed. Use \`recall telos update ${existing.code}\` to change it.`);
     return;
   }
-  insertTelos({
+  const redactions = insertTelos({
     code,
     type,
     category: options.category?.trim() || null,
@@ -129,6 +135,7 @@ export function runTelosAdd(type: string, title: string, options: TelosAddOption
     sourceFile: null,
   });
   const row = getTelos(code)!;
+  warnRedactions(redactions);
   if (options.json) {
     console.log(JSON.stringify(telosRecord(row)));
     return;
@@ -154,11 +161,16 @@ export function runTelosUpdate(code: string, options: TelosUpdateOptions): void 
     fail(`Unknown TELOS type '${options.type}'. Use one of: ${TELOS_TYPES.join(', ')}`);
     return;
   }
+  const { record: clean, redactions } = scrubFreeText({
+    title: options.title?.trim() ?? '',
+    content: options.content?.trim() ?? '',
+    category: options.category?.trim() ?? '',
+  }, ['title', 'content', 'category']);
   const changes: [string, string | null][] = [];
-  if (options.title !== undefined && options.title.trim()) changes.push(['title', options.title.trim()]);
-  if (options.content !== undefined && options.content.trim()) changes.push(['content', options.content.trim()]);
+  if (clean.title) changes.push(['title', clean.title]);
+  if (clean.content) changes.push(['content', clean.content]);
   if (options.type !== undefined) changes.push(['type', options.type]);
-  if (options.category !== undefined) changes.push(['category', options.category.trim() || null]);
+  if (options.category !== undefined) changes.push(['category', clean.category || null]);
   if (changes.length === 0) {
     fail('Nothing to update. Pass --title, --content, --type or --category.');
     return;
@@ -166,6 +178,7 @@ export function runTelosUpdate(code: string, options: TelosUpdateOptions): void 
   getDb().prepare(`UPDATE telos SET ${changes.map(([k]) => `${k} = ?`).join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
     .run(...changes.map(([, v]) => v), row.id);
   const updated = getTelos(row.code)!;
+  warnRedactions(redactions);
   if (options.json) {
     console.log(JSON.stringify(telosRecord(updated)));
     return;
@@ -212,6 +225,15 @@ export function runImportTelos(options: ImportTelosOptions): void {
   }
 
   const entries = parseTelosDirectory(dir);
+  const seen = new Map<string, string>();
+  for (const e of entries) {
+    const prior = seen.get(e.code);
+    if (prior) {
+      fail(`Two files map to TELOS code ${e.code}: ${basename(prior)} and ${basename(e.sourceFile!)}. Rename one and run again. Nothing imported.`);
+      return;
+    }
+    seen.set(e.code, e.sourceFile!);
+  }
   const fresh = entries.filter(e => !getTelos(e.code));
   const kept = entries.length - fresh.length;
   console.log(`Source: ${dir}`);
@@ -233,7 +255,9 @@ export function runImportTelos(options: ImportTelosOptions): void {
     return;
   }
 
-  for (const e of fresh) insertTelos(e);
+  getDb().transaction(() => {
+    for (const e of fresh) insertTelos(e);
+  })();
   console.log(`Imported ${fresh.length}. Existing entries were not changed; use \`recall telos update <code>\` for those.`);
 }
 
@@ -245,8 +269,12 @@ export function runTelosList(options: { type?: string; limit?: number; json?: bo
     sql += ' WHERE type = ?';
     params.push(options.type);
   }
-  sql += ' ORDER BY type, code LIMIT ?';
-  params.push(options.limit || 50);
+  sql += ' ORDER BY type, code';
+  const limit = options.limit ?? (options.json ? undefined : 50);
+  if (limit !== undefined) {
+    sql += ' LIMIT ?';
+    params.push(limit);
+  }
   const rows = getDb().prepare(sql).all(...params) as TelosRow[];
 
   if (options.json) {

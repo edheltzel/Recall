@@ -1,7 +1,7 @@
 // Regression: install.sh configure_hooks() must be per-hook idempotent.
 //
 // Pre-0.7.0.1 bug: a blanket `grep -q RecallExtract ... return` short-circuit
-// ran AFTER copying hook files but BEFORE registering RecallTelosSync, RecallStart,
+// ran AFTER copying hook files but BEFORE registering RecallStart,
 // and RecallPreCompact. Any re-install where RecallExtract was already in
 // settings.json silently skipped the other three — leaving v0.7.0's tiered
 // RecallStart architecturally inactive despite passing fresh-install tests.
@@ -12,7 +12,7 @@
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { spawnSync } from 'child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
@@ -20,7 +20,6 @@ const INSTALL_LIB = join(process.cwd(), 'lib', 'install-lib.sh');
 const HOOK_NAMES = [
   'RecallExtract',
   'RecallBatchExtract',
-  'RecallTelosSync',
   'RecallStart',
   'RecallPreCompact',
   'RecallClearExtract',
@@ -143,7 +142,6 @@ describe('install.sh configure_hooks()', () => {
     const pre = hooksForEvent(s, 'PreCompact');
 
     expect(stop.some(c => c.includes('RecallExtract'))).toBe(true);
-    expect(start.some(c => c.includes('RecallTelosSync'))).toBe(true);
     expect(start.some(c => c.includes('RecallStart'))).toBe(true);
     expect(pre.some(c => c.includes('RecallPreCompact'))).toBe(true);
   });
@@ -173,7 +171,6 @@ describe('install.sh configure_hooks()', () => {
 
     // The critical assertions — these would ALL be empty/false under the
     // pre-fix behavior.
-    expect(start.some(c => c.includes('RecallTelosSync'))).toBe(true);
     expect(start.some(c => c.includes('RecallStart'))).toBe(true);
     expect(preCompact.some(c => c.includes('RecallPreCompact'))).toBe(true);
 
@@ -190,7 +187,6 @@ describe('install.sh configure_hooks()', () => {
       hooksForEvent(s, event).filter(c => c.includes(needle)).length;
 
     expect(countIncludes('Stop', 'RecallExtract')).toBe(1);
-    expect(countIncludes('SessionStart', 'RecallTelosSync')).toBe(1);
     expect(countIncludes('SessionStart', 'RecallStart')).toBe(1);
     expect(countIncludes('PreCompact', 'RecallPreCompact')).toBe(1);
     expect(countIncludes('SessionStart', 'RecallClearExtract')).toBe(1);
@@ -241,5 +237,32 @@ describe('install.sh configure_hooks()', () => {
     expect(readFileSync(nestedCanonical, 'utf-8')).toBe('// nested stub');
     expect(realpathSync(join(claudeDir, 'hooks', 'lib', 'hosts', 'claude', 'provider.ts')))
       .toBe(realpathSync(nestedCanonical));
+  });
+
+  test('retired RecallTelosSync is removed from settings, ~/.claude/hooks and the canonical tree', () => {
+    const canonicalDir = join(recallDir, 'shared', 'hooks');
+    mkdirSync(canonicalDir, { recursive: true });
+    writeFileSync(join(canonicalDir, 'RecallTelosSync.ts'), '// old');
+    symlinkSync(join(canonicalDir, 'RecallTelosSync.ts'), join(claudeDir, 'hooks', 'RecallTelosSync.ts'));
+    writeFileSync(join(claudeDir, 'hooks', 'UserTelos.ts'), '// user');
+    writeFileSync(settingsFile, JSON.stringify({
+      hooks: {
+        SessionStart: [
+          { matcher: '', hooks: [{ type: 'command', command: `bun run ${claudeDir}/hooks/RecallTelosSync.ts`, timeout: 10000 }] },
+          { matcher: '', hooks: [{ type: 'command', command: 'bun run /x/RecallTelosSyncCustom.ts' }] },
+        ],
+      },
+    }));
+
+    const r = runConfigureHooks();
+    expect(r.status).toBe(0);
+
+    const start = hooksForEvent(readSettings(), 'SessionStart');
+    expect(start.some(c => c.includes('/RecallTelosSync.ts'))).toBe(false);
+    expect(start).toContain('bun run /x/RecallTelosSyncCustom.ts');
+    expect(start.some(c => c.includes('RecallStart'))).toBe(true);
+    expect(existsSync(join(claudeDir, 'hooks', 'RecallTelosSync.ts'))).toBe(false);
+    expect(existsSync(join(canonicalDir, 'RecallTelosSync.ts'))).toBe(false);
+    expect(existsSync(join(claudeDir, 'hooks', 'UserTelos.ts'))).toBe(true);
   });
 });

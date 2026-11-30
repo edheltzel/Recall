@@ -54,7 +54,6 @@ installed MCP adapter/configuration under `~/.pi/agent/`.
 │   ├── RecallPreCompact.ts            # → ~/.agents/Recall/shared/hooks/RecallPreCompact.ts
 │   ├── RecallExtract.ts               # → ~/.agents/Recall/shared/hooks/RecallExtract.ts
 │   ├── RecallBatchExtract.ts           # → ~/.agents/Recall/shared/hooks/RecallBatchExtract.ts
-│   ├── RecallTelosSync.ts             # → ~/.agents/Recall/shared/hooks/RecallTelosSync.ts
 │   ├── RecallClearExtract.ts          # → ~/.agents/Recall/shared/hooks/RecallClearExtract.ts
 │   ├── RecallInSession.ts             # → ~/.agents/Recall/shared/hooks/RecallInSession.ts
 │   └── lib/                            # → ~/.agents/Recall/shared/hooks/lib/

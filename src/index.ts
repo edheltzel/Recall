@@ -522,12 +522,12 @@ telosCmd
   .command('list')
   .description('List TELOS entries')
   .option('-t, --type <type>', 'Filter by type (problem, mission, goal, challenge, strategy)')
-  .option('-l, --limit <n>', 'Max entries', '50')
+  .option('-l, --limit <n>', 'Max entries (default 50; --json returns all unless set)')
   .option('--json', 'Print entries as a JSON array')
   .action((options) => {
     runTelosList({
       type: options.type,
-      limit: parseInt(options.limit, 10),
+      limit: options.limit ? parseInt(options.limit, 10) : undefined,
       json: options.json
     });
     closeDb();
