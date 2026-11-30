@@ -381,8 +381,10 @@ loaCmd
   .option('-c, --continues <id>', 'Continue from a previous LoA entry')
   .option('-t, --tags <tags>', 'Comma-separated tags')
   .option('-n, --limit <n>', 'Max messages to process (default: all since last LoA)')
+  .option('--json', 'Print {written, id, project, message_count} as JSON instead of text')
   .action(async (title, options) => {
     await runLoa(title, {
+      json: options.json,
       project: options.project,
       continues: options.continues ? parseInt(options.continues, 10) : undefined,
       tags: options.tags,

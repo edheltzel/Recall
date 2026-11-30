@@ -69,10 +69,37 @@ func TestTimeout(t *testing.T) {
 	}
 }
 
-func TestWriteArgs(t *testing.T) {
-	c := fake(t, `echo "$@"`)
-	out, err := c.Write(context.Background(), "My title", "demo", "a,b")
-	if err != nil || out != "loa write My title --project demo --tags a,b" {
-		t.Fatalf("got %q %v", out, err)
+func TestWriteArgsAndResult(t *testing.T) {
+	c := fake(t, `[ "$*" = "loa write My title --project demo --tags a,b --json" ] || { echo "args: $*" >&2; exit 1; }
+echo '{"written":true,"id":4,"project":"demo","message_count":2}'`)
+	res, err := c.Write(context.Background(), "My title", "demo", "a,b")
+	if err != nil || !res.Written || res.ID == nil || *res.ID != 4 || res.Count != 2 {
+		t.Fatalf("got %+v %v", res, err)
+	}
+}
+
+func TestWriteSkipped(t *testing.T) {
+	c := fake(t, `echo '{"written":false,"id":null,"project":"demo","message_count":0}'`)
+	res, err := c.Write(context.Background(), "t", "", "")
+	if err != nil || res.Written || res.ID != nil {
+		t.Fatalf("got %+v %v", res, err)
+	}
+}
+
+func TestWriteBadOutputIsError(t *testing.T) {
+	c := fake(t, `echo "No new messages since last LoA entry."`)
+	if _, err := c.Write(context.Background(), "t", "", ""); err == nil {
+		t.Fatal("expected error")
+	}
+}
+
+func TestProjectKeepsItsIdentity(t *testing.T) {
+	c := fake(t, `printf '[{"id":1,"title":"T\\u001b[2J","project":"te\\ram","message_count":1,"body":""}]'`)
+	items, err := c.List(context.Background(), 1)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("got %+v %v", items, err)
+	}
+	if items[0].ProjectName() != "te\ram" || items[0].Title != "T" {
+		t.Fatalf("project %q title %q", items[0].ProjectName(), items[0].Title)
 	}
 }
