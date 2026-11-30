@@ -1899,6 +1899,7 @@ recall_verify_install() {
       for skill_dir in "$RECALL_SHARED_SKILLS_DIR"/*/; do
         [[ -d "$skill_dir" ]] || continue
         skill_name="$(basename "$skill_dir")"
+        [[ -L "$CLAUDE_DIR/skills/$skill_name" ]] && continue
         for skillfile in "$skill_dir"*; do
           [[ -f "$skillfile" ]] || continue
           base="$(basename "$skillfile")"
