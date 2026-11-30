@@ -161,7 +161,7 @@ func TestTinyTerminalNeverWritesWithoutTheWarning(t *testing.T) {
 		m = press(m, string(r))
 	}
 	m = press(m, "enter")
-	for _, size := range [][2]int{{40, 3}, {40, 24}} {
+	for _, size := range [][2]int{{40, 3}, {8, 24}, {29, 40}, {40, 24}} {
 		next, _ := m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		mm := next.(Model)
 		view := mm.render()
@@ -175,7 +175,7 @@ func TestTinyTerminalNeverWritesWithoutTheWarning(t *testing.T) {
 		if wrote != shown {
 			t.Fatalf("%dx%d: wrote=%v but warning shown=%v:\n%s", size[0], size[1], wrote, shown, flat)
 		}
-		if size[1] == 24 && !wrote {
+		if size == [2]int{40, 24} && !wrote {
 			t.Fatalf("40x24 should fit the warning with a capped title:\n%s", flat)
 		}
 	}

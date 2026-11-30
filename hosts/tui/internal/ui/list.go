@@ -528,7 +528,7 @@ func (m Model) confirmLines() []string {
 	if len(title) > confirmTitleMax {
 		title = append(title[:confirmTitleMax-3], []rune("...")...)
 	}
-	wrap := lipgloss.NewStyle().Width(max(10, m.width))
+	wrap := lipgloss.NewStyle().Width(max(1, m.width))
 	return []string{
 		m.th.errText.Render(wrap.Render("Sends ALL messages since the last LoA, from every project, to fabric.")),
 		wrap.Render("Filed under: " + filed),
@@ -537,13 +537,16 @@ func (m Model) confirmLines() []string {
 	}
 }
 
+const confirmMinWidth = 30
+
 func (m Model) confirmFits() bool {
-	return lipgloss.Height(strings.Join(m.confirmLines(), "\n")) <= m.height
+	view := strings.Join(m.confirmLines(), "\n")
+	return m.width >= confirmMinWidth && lipgloss.Width(view) <= m.width && lipgloss.Height(view) <= m.height
 }
 
 func (m Model) renderConfirm() string {
 	if !m.confirmFits() {
-		return lipgloss.NewStyle().Width(max(10, m.width)).Render("Terminal too small to show the write warning. Enlarge it, or press any key to cancel.")
+		return lipgloss.NewStyle().Width(max(1, m.width)).MaxHeight(max(1, m.height)).Render("Terminal too small to show the write warning. Enlarge it, or press any key to cancel.")
 	}
 	return strings.Join(m.confirmLines(), "\n")
 }
