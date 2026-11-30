@@ -66,6 +66,7 @@ describe('recall telos export', () => {
     const names = readdirSync(dir).filter(n => n.startsWith('recall-telos-X'));
     expect(names).toHaveLength(2);
     for (const n of names) expect(n.length).toBeLessThan(120);
+    for (const n of names) expect(n).toContain('_h');
   });
 
   test('dry run writes nothing and does not store the folder', () => {

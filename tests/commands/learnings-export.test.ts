@@ -118,7 +118,7 @@ describe('recall learnings export', () => {
     writeFileSync(note, '# my own note');
     const refused = run('--since', '24h', '--dir', dir);
     expect(refused.status).not.toBe(0);
-    expect(refused.stderr).toContain('not written by this Recall database');
+    expect(refused.stderr).toContain('not written for this record by this Recall database');
     expect(readFileSync(note, 'utf8')).toBe('# my own note');
 
     rmSync(note);
@@ -145,6 +145,27 @@ describe('recall learnings export', () => {
     db.prepare("INSERT INTO learnings (created_at, problem) VALUES (?, 'Fresh db at old path')").run(new Date().toISOString());
     expect(run('--since', '24h', '--dir', dir).status).not.toBe(0);
     expect(readFileSync(note, 'utf8')).not.toContain('Fresh db at old path');
+  });
+
+  test('a restored backup that reuses a row id cannot replace the newer note', () => {
+    const dir = join(temp, 'Learning');
+    seed(2, 'First');
+    const second = seed(1, 'Newer learning');
+    expect(run('--since', '24h', '--dir', dir).status).toBe(0);
+    const note = join(dir, `recall-learning-${second}.md`);
+    const before = readFileSync(note, 'utf8');
+    db.prepare('DELETE FROM learnings WHERE id = ?').run(second);
+    db.prepare('INSERT INTO learnings (id, created_at, problem) VALUES (?, ?, ?)').run(second, new Date(Date.now() - 1_800_000).toISOString(), 'Restored different learning');
+    expect(run('--since', '24h').status).not.toBe(0);
+    expect(readFileSync(note, 'utf8')).toBe(before);
+  });
+
+  test('concurrent first exports share one owner id', async () => {
+    seed(1);
+    const runs = ['A', 'B', 'C'].map(name => Bun.spawn([process.execPath, cli, 'learnings', 'export', '--since', '24h', '--dir', join(temp, name)], { cwd: root, env, stderr: 'pipe' }));
+    const codes = await Promise.all(runs.map(p => p.exited));
+    expect(codes).toEqual([0, 0, 0]);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM settings WHERE key = 'export_owner_id'").get()).toEqual({ n: 1 });
   });
 
   test('dry-run lists paths but does not create notes or change the stored folder', () => {
