@@ -256,7 +256,7 @@ describe('install.sh configure_hooks()', () => {
     return canonicalDir;
   };
 
-  test('retired RecallTelosSync: Recall registrations and files are removed, other hooks kept', () => {
+  test('retired RecallTelosSync: Recall registrations are removed, other hooks and the files kept', () => {
     const canonicalDir = seedRetired(['bun run /x/RecallTelosSyncCustom.ts', `bun run ${claudeDir}/hooks/RecallTelosSync.ts.bak`]);
     writeFileSync(join(claudeDir, 'hooks', 'UserTelos.ts'), '// user');
     expect(runConfigureHooks().status).toBe(0);
@@ -265,8 +265,8 @@ describe('install.sh configure_hooks()', () => {
     expect(start).toContain('bun run /x/RecallTelosSyncCustom.ts');
     expect(start).toContain(`bun run ${claudeDir}/hooks/RecallTelosSync.ts.bak`);
     expect(start.some(c => c.includes('RecallStart'))).toBe(true);
-    expect(existsSync(join(claudeDir, 'hooks', 'RecallTelosSync.ts'))).toBe(false);
-    expect(existsSync(join(canonicalDir, 'RecallTelosSync.ts'))).toBe(false);
+    expect(existsSync(join(claudeDir, 'hooks', 'RecallTelosSync.ts'))).toBe(true);
+    expect(existsSync(join(canonicalDir, 'RecallTelosSync.ts'))).toBe(true);
     expect(existsSync(join(claudeDir, 'hooks', 'UserTelos.ts'))).toBe(true);
   });
 

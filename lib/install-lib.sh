@@ -2351,77 +2351,50 @@ recall_register_all_hooks() {
 
 RECALL_RETIRED_HOOKS=(RecallTelosSync)
 
-# Remove hooks Recall no longer ships: their settings.json entries, the
-# Recall-managed symlink under ~/.claude/hooks, and the canonical copy.
+# Unregister hooks Recall no longer ships. Only the exact registration Recall
+# wrote is removed; the script files stay because a user command may still run them.
 recall_retire_hooks() {
   local settings_file="$CLAUDE_DIR/settings.json"
-  local hook keep=""
-  if [[ -f "$settings_file" ]]; then
-    if ! keep="$(SETTINGS_FILE="$settings_file" HOOKS_DIR="$CLAUDE_DIR/hooks" CANON_DIR="$RECALL_SHARED_HOOKS_DIR" RETIRED="${RECALL_RETIRED_HOOKS[*]}" JSONC_LIB="$_RECALL_JSONC_LIB" bun -e '
-      const { readJsoncObject, validateClaudeConfigShape, writeJsonAtomic } = await import(process.env.JSONC_LIB);
-      const { dirname, resolve } = await import("node:path");
-      const { lstatSync, readlinkSync, realpathSync } = await import("node:fs");
-      const realOf = q => { try { return realpathSync.native(q); } catch { return null; } };
-      const file = process.env.SETTINGS_FILE;
-      const cfg = readJsoncObject(file, true);
-      validateClaudeConfigShape(cfg);
-      const tidy = p => p.replace(/\/(\.\/)+/g, "/").replace(/\/{2,}/g, "/");
-      const owned = n => {
-        const path = process.env.HOOKS_DIR + "/" + n + ".ts";
-        try {
-          const st = lstatSync(path);
-          return st.isSymbolicLink() && resolve(dirname(path), readlinkSync(path)) === resolve(process.env.CANON_DIR, n + ".ts");
-        } catch { return true; }
-      };
-      const names = process.env.RETIRED.split(" ").filter(Boolean).filter(owned);
-      const forms = new Map(names.map(n => {
-        const path = process.env.HOOKS_DIR + "/" + n + ".ts";
-        return [n, new Set([path, tidy(path)])];
-      }));
-      const retiredBy = h => {
-        if (!h || typeof h.command !== "string") return null;
-        const parts = h.command.trim().split(/\s+/);
-        if (parts.length !== 3 || parts[1] !== "run" || !/(^|\/)bun$/.test(parts[0])) return null;
-        for (const [n, set] of forms) if (set.has(parts[2]) || set.has(tidy(parts[2]))) return n;
-        return null;
-      };
-      const keep = new Set(process.env.RETIRED.split(" ").filter(n => n && !names.includes(n)));
-      let changed = false;
-      for (const event of Object.keys(cfg.hooks || {})) {
-        const kept = [];
-        for (const entry of cfg.hooks[event]) {
-          const inner = (entry && entry.hooks) || [];
-          const left = inner.filter(h => !retiredBy(h));
-          for (const h of left) {
-            if (typeof h?.command !== "string") continue;
-            const args = h.command.trim().split(/\s+/).filter(a => a.startsWith("/") || a.startsWith("."));
-            const reals = new Set(args.map(realOf).filter(Boolean));
-            for (const n of names) {
-              const managed = realOf(process.env.HOOKS_DIR + "/" + n + ".ts");
-              if (new RegExp(n + "\\.ts(?![\\w.])").test(h.command) || (managed && reals.has(managed))) keep.add(n);
-            }
-          }
-          if (left.length === inner.length) { kept.push(entry); continue; }
-          changed = true;
-          if (left.length > 0) kept.push({ ...entry, hooks: left });
-        }
-        if (kept.length > 0) cfg.hooks[event] = kept; else delete cfg.hooks[event];
+  [[ -f "$settings_file" ]] || return 0
+  if SETTINGS_FILE="$settings_file" HOOKS_DIR="$CLAUDE_DIR/hooks" CANON_DIR="$RECALL_SHARED_HOOKS_DIR" RETIRED="${RECALL_RETIRED_HOOKS[*]}" JSONC_LIB="$_RECALL_JSONC_LIB" bun -e '
+    const { readJsoncObject, validateClaudeConfigShape, writeJsonAtomic } = await import(process.env.JSONC_LIB);
+    const { dirname, resolve } = await import("node:path");
+    const { lstatSync, readlinkSync } = await import("node:fs");
+    const file = process.env.SETTINGS_FILE;
+    const cfg = readJsoncObject(file, true);
+    validateClaudeConfigShape(cfg);
+    const tidy = p => p.replace(/\/(\.\/)+/g, "/").replace(/\/{2,}/g, "/");
+    const owned = n => {
+      const path = process.env.HOOKS_DIR + "/" + n + ".ts";
+      try {
+        const st = lstatSync(path);
+        return st.isSymbolicLink() && resolve(dirname(path), readlinkSync(path)) === resolve(process.env.CANON_DIR, n + ".ts");
+      } catch { return true; }
+    };
+    const paths = new Set(process.env.RETIRED.split(" ").filter(Boolean).filter(owned).map(n => tidy(process.env.HOOKS_DIR + "/" + n + ".ts")));
+    const retired = h => {
+      if (!h || typeof h.command !== "string") return false;
+      const parts = h.command.trim().split(/\s+/);
+      return parts.length === 3 && parts[1] === "run" && /(^|\/)bun$/.test(parts[0]) && paths.has(tidy(parts[2]));
+    };
+    let changed = false;
+    for (const event of Object.keys(cfg.hooks || {})) {
+      const kept = [];
+      for (const entry of cfg.hooks[event]) {
+        const inner = (entry && entry.hooks) || [];
+        const left = inner.filter(h => !retired(h));
+        if (left.length === inner.length) { kept.push(entry); continue; }
+        changed = true;
+        if (left.length > 0) kept.push({ ...entry, hooks: left });
       }
-      if (changed) writeJsonAtomic(file, cfg);
-      console.log([...keep].join(" "));
-    ')"; then
-      log_error "Failed to remove retired hooks from $settings_file (existing config is invalid - left unchanged)"
-      return 1
-    fi
+      if (kept.length > 0) cfg.hooks[event] = kept; else delete cfg.hooks[event];
+    }
+    if (changed) writeJsonAtomic(file, cfg);
+  '; then
+    return 0
   fi
-  for hook in "${RECALL_RETIRED_HOOKS[@]}"; do
-    if [[ " $keep " == *" $hook "* ]]; then
-      log_warn "Kept $hook.ts: a hook in $settings_file still runs it. Remove that entry, then run update again."
-      continue
-    fi
-    recall_unlink_if_managed "$CLAUDE_DIR/hooks/$hook.ts"
-    rm -f "$RECALL_SHARED_HOOKS_DIR/$hook.ts"
-  done
+  log_error "Failed to remove retired hooks from $settings_file (existing config is invalid - left unchanged)"
+  return 1
 }
 
 # Back-compat wrapper: preserves the `configure_hooks` entry point that older
