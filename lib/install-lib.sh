@@ -2368,12 +2368,13 @@ recall_retire_hooks() {
     const cfg = readJsoncObject(file, true);
     validateClaudeConfigShape(cfg);
     if (!cfg.hooks) process.exit(0);
-    const { resolve } = await import("node:path");
-    const owned = new Set(retired.map(n => resolve(process.env.HOOKS_DIR, n + ".ts")));
+    const { isAbsolute, normalize } = await import("node:path");
+    const owned = new Set(retired.map(n => normalize(process.env.HOOKS_DIR + "/" + n + ".ts")));
+    const target = p => isAbsolute(p) && !p.split("/").includes("..") ? normalize(p) : null;
     const isRetired = h => {
       if (!h || typeof h.command !== "string") return false;
       const parts = h.command.trim().split(/\s+/);
-      return parts.length === 3 && parts[1] === "run" && /(^|\/)bun$/.test(parts[0]) && owned.has(resolve(parts[2]));
+      return parts.length === 3 && parts[1] === "run" && /(^|\/)bun$/.test(parts[0]) && owned.has(target(parts[2]));
     };
     let changed = false;
     for (const event of Object.keys(cfg.hooks)) {

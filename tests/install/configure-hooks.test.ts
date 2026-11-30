@@ -252,6 +252,8 @@ describe('install.sh configure_hooks()', () => {
           { matcher: '', hooks: [{ type: 'command', command: 'bun run /x/RecallTelosSyncCustom.ts' }] },
           { matcher: '', hooks: [{ type: 'command', command: `/usr/local/bin/bun run ${claudeDir}//hooks/./RecallTelosSync.ts` }] },
           { matcher: '', hooks: [{ type: 'command', command: 'bun run /mine/hooks/RecallTelosSync.ts' }] },
+          { matcher: '', hooks: [{ type: 'command', command: 'bun run .claude/hooks/RecallTelosSync.ts' }] },
+          { matcher: '', hooks: [{ type: 'command', command: `bun run ${claudeDir}/hooks/x/../RecallTelosSync.ts` }] },
           { matcher: '', hooks: [{ type: 'command', command: `bun run ${claudeDir}/hooks/RecallTelosSync.ts.bak` }] },
         ],
       },
@@ -265,6 +267,8 @@ describe('install.sh configure_hooks()', () => {
     expect(start.some(c => c.includes('//hooks/./RecallTelosSync.ts'))).toBe(false);
     expect(start).toContain('bun run /x/RecallTelosSyncCustom.ts');
     expect(start).toContain('bun run /mine/hooks/RecallTelosSync.ts');
+    expect(start).toContain('bun run .claude/hooks/RecallTelosSync.ts');
+    expect(start).toContain(`bun run ${claudeDir}/hooks/x/../RecallTelosSync.ts`);
     expect(start).toContain(`bun run ${claudeDir}/hooks/RecallTelosSync.ts.bak`);
     expect(start.some(c => c.includes('RecallStart'))).toBe(true);
     expect(existsSync(join(claudeDir, 'hooks', 'RecallTelosSync.ts'))).toBe(false);
