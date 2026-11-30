@@ -1,7 +1,7 @@
 import { constants, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync, openSync, closeSync } from 'fs';
-import { createHash, randomUUID } from 'crypto';
+import { randomUUID } from 'crypto';
 import { join, resolve } from 'path';
-import { getDb, getDbPath } from '../db/connection.js';
+import { getDb } from '../db/connection.js';
 import { getLearningsOutputDir, setLearningsOutputDir } from '../lib/output-dir.js';
 
 type LearningsExportOptions = {
@@ -40,11 +40,15 @@ function checkFolder(directory: string): void {
   }
 }
 
-export function ownerLine(): string {
-  const path = getDbPath();
-  let real = path;
-  try { real = realpathSync(path); } catch {}
-  return `recall_db: ${createHash('sha256').update(real).digest('hex').slice(0, 16)}`;
+export function ownerLine(persist: boolean): string {
+  const db = getDb();
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'export_owner_id'").get() as { value: string } | null;
+  let id = row?.value;
+  if (!id) {
+    id = randomUUID();
+    if (persist) db.prepare("INSERT INTO settings (key, value) VALUES ('export_owner_id', ?)").run(id);
+  }
+  return `recall_db: ${id}`;
 }
 
 function checkNote(path: string, owner: string): void {
@@ -117,7 +121,7 @@ export function runLearningsExport(options: LearningsExportOptions): void {
     ORDER BY julianday(created_at), id
   `).all(since, now.toISOString()) as ExportLearning[];
   const files = rows.map(row => join(directory, `recall-learning-${row.id}.md`));
-  const owner = ownerLine();
+  const owner = ownerLine(!options.dryRun);
   for (const file of files) checkNote(file, owner);
   if (!options.dryRun) {
     mkdirSync(directory, { recursive: true });

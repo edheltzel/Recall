@@ -133,6 +133,18 @@ describe('recall learnings export', () => {
     const clash = spawnSync(process.execPath, [cli, 'learnings', 'export', '--since', '24h', '--dir', dir], { cwd: root, env: otherEnv, encoding: 'utf8' });
     expect(clash.status).not.toBe(0);
     expect(readFileSync(note, 'utf8')).toBe(ours);
+
+    const moved = join(temp, 'moved.db');
+    db.exec(`VACUUM INTO '${moved}'`);
+    db.close();
+    for (const suffix of ['', '-wal', '-shm']) rmSync(env.RECALL_DB_PATH! + suffix, { force: true });
+    const movedEnv = { ...env, RECALL_DB_PATH: moved };
+    expect(spawnSync(process.execPath, [cli, 'learnings', 'export', '--since', '24h'], { cwd: root, env: movedEnv }).status).toBe(0);
+    expect(spawnSync(process.execPath, [cli, 'init'], { cwd: root, env }).status).toBe(0);
+    db = new Database(env.RECALL_DB_PATH!);
+    db.prepare("INSERT INTO learnings (created_at, problem) VALUES (?, 'Fresh db at old path')").run(new Date().toISOString());
+    expect(run('--since', '24h', '--dir', dir).status).not.toBe(0);
+    expect(readFileSync(note, 'utf8')).not.toContain('Fresh db at old path');
   });
 
   test('dry-run lists paths but does not create notes or change the stored folder', () => {

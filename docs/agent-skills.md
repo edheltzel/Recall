@@ -30,7 +30,7 @@ Export recent learnings as Markdown notes into the exact Obsidian folder you cho
 
 Asks for a recent window (24h, 48h, 72h, or last week) and the destination on first run, then runs [`recall learnings export`](cli-reference.md#export-learnings-to-obsidian). Later runs reuse the folder stored in SQLite; you can choose another folder. Every note has the `recall` tag, with stable filenames for reruns. There is no full-history mode or automatic export.
 
-User-invoked only: Claude uses `disable-model-invocation: true`; Codex uses `allow_implicit_invocation: false`. Cursor can load the canonical `agent-skills/do-recall-obsidian/SKILL.md` as a skill without a marketplace plugin.
+User-invoked only: Claude uses `disable-model-invocation: true`; Codex uses `allow_implicit_invocation: false`. In Cursor, copy or link `agent-skills/do-recall-obsidian/` into `~/.cursor/skills/` ([Cursor skill directories](https://cursor.com/docs/skills#skill-directories)); no marketplace plugin is needed.
 
 ### do-recall-search
 
