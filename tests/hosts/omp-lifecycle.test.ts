@@ -5,7 +5,6 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { handleHostHook, parsePayload } from '../../src/commands/host-hook';
 import { closeDb, getDb, initDb } from '../../src/db/connection';
-import { MIGRATIONS } from '../../src/db/migrations';
 import { parseOmpSession } from '../../src/hosts/omp-lifecycle';
 import { getLoaMessages, search } from '../../src/lib/memory';
 
@@ -284,7 +283,7 @@ describe('omp session_stop ingest', () => {
       WHERE generated.message_id IS NOT NULL
         AND generated.content IS NOT NULL
         AND (generated.source <> 'grok' OR generated.source_position IS NOT NULL);
-      PRAGMA user_version = ${MIGRATIONS.length - 1};
+      PRAGMA user_version = 27;
     `);
     raw.close();
 

@@ -18,8 +18,7 @@ import {
   LOA_MESSAGE_RETENTION_SCHEMA,
   LOA_MESSAGE_SOURCES_SCHEMA,
   PUBLISHED_MESSAGES_SCHEMA,
-  REBUILD_HOST_INGEST_GENERATION_FTS,
-} from './schema';
+  REBUILD_HOST_INGEST_GENERATION_FTS, SETTINGS_SCHEMA } from './schema';
 import { claudePaths } from '../hosts/claude.js';
 
 export type Migration = (db: Database) => void;
@@ -709,6 +708,9 @@ export const MIGRATIONS: Migration[] = [
       WHERE type = 'table' AND name = 'host_ingest_state'
     `).get());
     if (hasState) db.exec(PUBLISHED_MESSAGES_SCHEMA);
+  },
+  (db) => {
+    db.exec(SETTINGS_SCHEMA);
   },
 ];
 

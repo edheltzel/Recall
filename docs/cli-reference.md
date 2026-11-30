@@ -22,6 +22,23 @@ Terms are in the [Glossary](glossary.md). The full reference follows.
 
 ---
 
+## Export learnings to Obsidian
+
+```bash
+recall learnings export --since 24h --dir "/path/to/any-vault/Learning"
+recall learnings export --since 48h
+recall learnings export --since 72h --dry-run --json
+recall learnings export --since 1w --dir "/path/to/another-folder"
+```
+
+Explicitly exports only `learnings` created within the requested window through the current time. `--since` is required: `24h`, `48h`, `72h`, `1w` (last week), or any positive integer followed by `d`, `h`, or `w`. There is no full-history mode, schedule, or session-end export. The separate `recall export` command remains the disaster-recovery export.
+
+The first run requires `--dir <folder>`. Recall stores its absolute path in the database's `settings` table as `learnings_output_dir`; later runs reuse it. Supply `--dir` again to change it. This does not modify `~/.agents/Recall/config.json`.
+
+Each learning becomes `recall-learning-<id>.md` directly inside that exact folder, which is created if missing. No Recall child directory is added. Notes contain YAML frontmatter with `tags: [recall]`, `id`, `created_at`, `project`, and available `confidence`/`importance`, followed by the problem, solution, and prevention. Reruns atomically replace the same filenames. Symlink destinations are refused.
+
+`--dry-run` previews the matching count and paths without creating notes or changing the stored folder. `--json` prints `directory`, `since`, `until`, `dry_run`, `count`, and `files`. The user-invoked [`/do-recall-obsidian`](agent-skills.md#do-recall-obsidian) skill asks for the window and first-run folder.
+
 ## Search
 
 ```bash

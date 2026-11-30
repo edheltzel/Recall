@@ -24,6 +24,7 @@ User-facing published documentation: installation, CLI / MCP / agent-skill refer
 ## Work Guidance
 
 - Start troubleshooting docs from `recall doctor` output.
+- `cli-reference.md#export-learnings-to-obsidian` owns the windowed Markdown export contract; `agent-skills.md#do-recall-obsidian` documents its explicit-only skill. Published docs are consumed directly by the site.
 
 ## Verification
 

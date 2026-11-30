@@ -44,7 +44,7 @@ describe('Claude native plugin package', () => {
   test('checked-in skills are byte-verbatim copies of the canonical sources', () => {
     tempDir = mkdtempSync(join(tmpdir(), 'recall-claude-skills-'));
     const names = generateClaudePluginSkills(tempDir);
-    expect(names).toHaveLength(10);
+    expect(names).toHaveLength(11);
     for (const name of names) {
       const canonical = readFileSync(join(repoRoot, 'agent-skills', name, 'SKILL.md'), 'utf-8');
       const generated = readFileSync(join(tempDir, name, 'SKILL.md'), 'utf-8');
@@ -59,8 +59,10 @@ describe('Claude native plugin package', () => {
     // The reverse of the Codex adaptation: Codex cannot read disable-model-invocation
     // and needed agents/openai.yaml, so the Codex adapters strip it. Claude's own
     // loader consumes the field, so the bundle must keep it.
-    expect(readFileSync(join(bundleRoot, 'skills/do-recall-dump/SKILL.md'), 'utf-8'))
-      .toContain('disable-model-invocation: true');
+    for (const name of ['do-recall-dump', 'do-recall-obsidian']) {
+      expect(readFileSync(join(bundleRoot, 'skills', name, 'SKILL.md'), 'utf-8'))
+        .toContain('disable-model-invocation: true');
+    }
     expect(readFileSync(join(bundleRoot, 'skills/do-recall-scout/SKILL.md'), 'utf-8'))
       .toContain('allowed-tools:');
     expect(existsSync(join(bundleRoot, 'skills/do-recall-dump/agents/openai.yaml'))).toBe(false);

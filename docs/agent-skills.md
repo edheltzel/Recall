@@ -22,6 +22,16 @@ What it does:
 
 This skill is user-invoked only — dumping a session is always your call, never the model's. Claude uses `disable-model-invocation: true`; the generated Codex adapter uses `agents/openai.yaml` with `allow_implicit_invocation: false`.
 
+### do-recall-obsidian
+
+Export recent learnings as Markdown notes into the exact Obsidian folder you choose.
+
+**Usage:** `/do-recall-obsidian`
+
+Asks for a recent window (24h, 48h, 72h, or last week) and the destination on first run, then runs [`recall learnings export`](cli-reference.md#export-learnings-to-obsidian). Later runs reuse the folder stored in SQLite; you can choose another folder. Every note has the `recall` tag, with stable filenames for reruns. There is no full-history mode or automatic export.
+
+User-invoked only: Claude uses `disable-model-invocation: true`; Codex uses `allow_implicit_invocation: false`. Cursor can load the canonical `agent-skills/do-recall-obsidian/SKILL.md` as a skill without a marketplace plugin.
+
 ### do-recall-search
 
 FTS5 full-text search across all memory tables.

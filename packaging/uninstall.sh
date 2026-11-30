@@ -154,6 +154,7 @@ RECALL_SKILL_NAMES=(
   do-recall-doctor
   do-recall-dump
   do-recall-loa
+  do-recall-obsidian
   do-recall-promote
   do-recall-recent
   do-recall-scout
