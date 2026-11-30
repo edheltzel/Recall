@@ -1,5 +1,5 @@
 import { constants, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync, openSync, closeSync } from 'fs';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { join, resolve } from 'path';
 import { getDb } from '../db/connection.js';
 import { getLearningsOutputDir, setLearningsOutputDir } from '../lib/output-dir.js';
@@ -67,6 +67,7 @@ function renderLearning(row: ExportLearning, owner: string): string {
     '---',
     'tags: [recall]',
     owner,
+    recordLine(row.created_at, row.problem),
     `id: ${row.id}`,
     `created_at: ${JSON.stringify(row.created_at)}`,
     `project: ${JSON.stringify(row.project)}`,
@@ -104,6 +105,10 @@ function writeNote(directory: string, canonical: string, note: NoteFile, owner: 
   }
 }
 
+export function recordLine(...parts: string[]): string {
+  return `recall_record: ${createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 24)}`;
+}
+
 export type NoteFile = { filename: string; content: string; identity: string };
 
 export function resolveExportFolder(dir: string | undefined): string {
@@ -119,6 +124,12 @@ export function resolveExportFolder(dir: string | undefined): string {
 
 export function writeNotes(directory: string, notes: NoteFile[], owner: string, options: { dir?: string; dryRun?: boolean }): string[] {
   const files = notes.map(note => join(directory, note.filename));
+  const seen = new Set<string>();
+  for (const note of notes) {
+    const key = note.filename.toLowerCase();
+    if (seen.has(key)) throw new Error(`Two records map to the same note ${note.filename}. Nothing written.`);
+    seen.add(key);
+  }
   notes.forEach((note, i) => checkNote(files[i], owner, note.identity));
   if (!options.dryRun) {
     mkdirSync(directory, { recursive: true });
@@ -141,7 +152,7 @@ export function runLearningsExport(options: LearningsExportOptions): void {
     ORDER BY julianday(created_at), id
   `).all(since, now.toISOString()) as ExportLearning[];
   const owner = ownerLine(!options.dryRun);
-  const files = writeNotes(directory, rows.map(row => ({ filename: `recall-learning-${row.id}.md`, content: renderLearning(row, owner), identity: `created_at: ${JSON.stringify(row.created_at)}` })), owner, options);
+  const files = writeNotes(directory, rows.map(row => ({ filename: `recall-learning-${row.id}.md`, content: renderLearning(row, owner), identity: recordLine(row.created_at, row.problem) })), owner, options);
   const result = { directory, since, until: now.toISOString(), dry_run: !!options.dryRun, count: rows.length, files };
   if (options.json) console.log(JSON.stringify(result));
   else console.log(`${options.dryRun ? 'Would write' : 'Wrote'} ${rows.length} learning note(s) to ${directory}${files.length ? '\n' + files.join('\n') : ''}`);
