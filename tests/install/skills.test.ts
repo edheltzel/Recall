@@ -257,6 +257,20 @@ describe('Agent Skills install (lib/install-lib.sh)', () => {
     expect(existsSync(join(tempRoot, '.cursor', 'plugins'))).toBe(false);
   });
 
+  test('Cursor skills leave a user-owned symlinked skill directory untouched', () => {
+    const external = join(tempRoot, 'my-telos');
+    mkdirSync(external);
+    writeFileSync(join(external, 'SKILL.md'), '# my telos');
+    mkdirSync(join(tempRoot, '.cursor', 'skills'), { recursive: true });
+    symlinkSync(external, join(tempRoot, '.cursor', 'skills', 'do-recall-telos'));
+    const r = runDriver([`export RECALL_REPO_DIR="${REPO}"`, 'recall_install_cursor_skills']);
+    expect(r.status).toBe(0);
+    expect(readlinkSync(join(tempRoot, '.cursor', 'skills', 'do-recall-telos'))).toBe(external);
+    expect(lstatSync(join(external, 'SKILL.md')).isSymbolicLink()).toBe(false);
+    expect(readFileSync(join(external, 'SKILL.md'), 'utf-8')).toBe('# my telos');
+    expect(lstatSync(join(tempRoot, '.cursor', 'skills', 'do-recall-doctor', 'SKILL.md')).isSymbolicLink()).toBe(true);
+  });
+
   test('Cursor skills skip an absent ~/.cursor without creating it', () => {
     const r = runDriver(['recall_install_cursor_skills']);
     expect(r.status).toBe(0);

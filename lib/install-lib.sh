@@ -1482,6 +1482,10 @@ _recall_link_skills_to() {
   for skill_dir in "$RECALL_SHARED_SKILLS_DIR"/*/; do
     [[ -d "$skill_dir" ]] || continue
     skill_name="$(basename "$skill_dir")"
+    if [[ -L "$target_root/$skill_name" ]]; then
+      log_warn "Skipped $target_root/$skill_name: it is a symlink you manage, so Recall leaves it alone"
+      continue
+    fi
     for f in "$skill_dir"*; do
       [[ -f "$f" ]] || continue
       base="$(basename "$f")"
