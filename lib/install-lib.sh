@@ -2355,68 +2355,63 @@ RECALL_RETIRED_HOOKS=(RecallTelosSync)
 # Recall-managed symlink under ~/.claude/hooks, and the canonical copy.
 recall_retire_hooks() {
   local settings_file="$CLAUDE_DIR/settings.json"
-  local hook
-  if [[ -f "$settings_file" ]] && ! SETTINGS_FILE="$settings_file" HOOKS_DIR="$CLAUDE_DIR/hooks" RETIRED="${RECALL_RETIRED_HOOKS[*]}" JSONC_LIB="$_RECALL_JSONC_LIB" bun -e '
-    const { readJsoncObject, validateClaudeConfigShape, writeJsonAtomic } = await import(process.env.JSONC_LIB);
-    const file = process.env.SETTINGS_FILE;
-    const retired = process.env.RETIRED.split(" ").filter(Boolean);
-    const cfg = readJsoncObject(file, true);
-    validateClaudeConfigShape(cfg);
-    if (!cfg.hooks) process.exit(0);
-    const { isAbsolute, normalize, dirname, join } = await import("node:path");
-    const { lstatSync, readlinkSync } = await import("node:fs");
-    const real = (p, depth = 0) => {
-      if (depth > 40) return null;
-      let cur = "/";
-      const segs = p.split("/").filter(s => s && s !== ".");
-      for (let i = 0; i < segs.length; i++) {
-        if (segs[i] === "..") { cur = dirname(cur); continue; }
-        const next = join(cur, segs[i]);
-        let st;
-        try { st = lstatSync(next); } catch { return null; }
-        if (st.isSymbolicLink()) {
-          const link = readlinkSync(next);
-          const base = real(isAbsolute(link) ? link : join(cur, link), depth + 1);
-          if (!base) return null;
-          return segs.length - i - 1 > 0 ? real(base + "/" + segs.slice(i + 1).join("/"), depth + 1) : base;
+  local hook keep=""
+  if [[ -f "$settings_file" ]]; then
+    if ! keep="$(SETTINGS_FILE="$settings_file" HOOKS_DIR="$CLAUDE_DIR/hooks" CANON_DIR="$RECALL_SHARED_HOOKS_DIR" RETIRED="${RECALL_RETIRED_HOOKS[*]}" JSONC_LIB="$_RECALL_JSONC_LIB" bun -e '
+      const { readJsoncObject, validateClaudeConfigShape, writeJsonAtomic } = await import(process.env.JSONC_LIB);
+      const { dirname, resolve } = await import("node:path");
+      const { lstatSync, readlinkSync } = await import("node:fs");
+      const file = process.env.SETTINGS_FILE;
+      const cfg = readJsoncObject(file, true);
+      validateClaudeConfigShape(cfg);
+      const tidy = p => p.replace(/\/(\.\/)+/g, "/").replace(/\/{2,}/g, "/");
+      const owned = n => {
+        const path = process.env.HOOKS_DIR + "/" + n + ".ts";
+        try {
+          const st = lstatSync(path);
+          return st.isSymbolicLink() && resolve(dirname(path), readlinkSync(path)) === resolve(process.env.CANON_DIR, n + ".ts");
+        } catch { return true; }
+      };
+      const names = process.env.RETIRED.split(" ").filter(Boolean).filter(owned);
+      const forms = new Map(names.map(n => {
+        const path = process.env.HOOKS_DIR + "/" + n + ".ts";
+        return [n, new Set([path, tidy(path)])];
+      }));
+      const retiredBy = h => {
+        if (!h || typeof h.command !== "string") return null;
+        const parts = h.command.trim().split(/\s+/);
+        if (parts.length !== 3 || parts[1] !== "run" || !/(^|\/)bun$/.test(parts[0])) return null;
+        for (const [n, set] of forms) if (set.has(parts[2]) || set.has(tidy(parts[2]))) return n;
+        return null;
+      };
+      const keep = new Set(process.env.RETIRED.split(" ").filter(n => n && !names.includes(n)));
+      let changed = false;
+      for (const event of Object.keys(cfg.hooks || {})) {
+        const kept = [];
+        for (const entry of cfg.hooks[event]) {
+          const inner = (entry && entry.hooks) || [];
+          const left = inner.filter(h => !retiredBy(h));
+          for (const h of left) {
+            for (const n of names) if (typeof h?.command === "string" && new RegExp(n + "\\.ts(?![\\w.])").test(h.command)) keep.add(n);
+          }
+          if (left.length === inner.length) { kept.push(entry); continue; }
+          changed = true;
+          if (left.length > 0) kept.push({ ...entry, hooks: left });
         }
-        if (i < segs.length - 1 && !st.isDirectory()) return null;
-        cur = next;
+        if (kept.length > 0) cfg.hooks[event] = kept; else delete cfg.hooks[event];
       }
-      return cur;
-    };
-    const managed = retired.map(n => process.env.HOOKS_DIR + "/" + n + ".ts");
-    const ownedReal = new Set(managed.map(p => real(p)).filter(Boolean));
-    const ownedPath = new Set(managed.map(normalize));
-    const target = p => {
-      if (!isAbsolute(p)) return false;
-      const resolved = real(p);
-      if (resolved) return ownedReal.has(resolved);
-      return !p.split("/").includes("..") && ownedPath.has(normalize(p));
-    };
-    const isRetired = h => {
-      if (!h || typeof h.command !== "string") return false;
-      const parts = h.command.trim().split(/\s+/);
-      return parts.length === 3 && parts[1] === "run" && /(^|\/)bun$/.test(parts[0]) && target(parts[2]);
-    };
-    let changed = false;
-    for (const event of Object.keys(cfg.hooks)) {
-      const kept = [];
-      for (const entry of cfg.hooks[event]) {
-        const inner = (entry && entry.hooks) || [];
-        const left = inner.filter(h => !isRetired(h));
-        if (left.length === inner.length) { kept.push(entry); continue; }
-        changed = true;
-        if (left.length > 0) kept.push({ ...entry, hooks: left });
-      }
-      if (kept.length > 0) cfg.hooks[event] = kept; else delete cfg.hooks[event];
-    }
-    if (changed) writeJsonAtomic(file, cfg);
-  '; then
-    log_error "Failed to remove retired hooks from $settings_file (existing config is invalid - left unchanged)"
-    return 1
+      if (changed) writeJsonAtomic(file, cfg);
+      console.log([...keep].join(" "));
+    ')"; then
+      log_error "Failed to remove retired hooks from $settings_file (existing config is invalid - left unchanged)"
+      return 1
+    fi
   fi
   for hook in "${RECALL_RETIRED_HOOKS[@]}"; do
+    if [[ " $keep " == *" $hook "* ]]; then
+      log_warn "Kept $hook.ts: a hook in $settings_file still runs it. Remove that entry, then run update again."
+      continue
+    fi
     recall_unlink_if_managed "$CLAUDE_DIR/hooks/$hook.ts"
     rm -f "$RECALL_SHARED_HOOKS_DIR/$hook.ts"
   done

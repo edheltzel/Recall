@@ -239,51 +239,60 @@ describe('install.sh configure_hooks()', () => {
       .toBe(realpathSync(nestedCanonical));
   });
 
-  test('retired RecallTelosSync is removed from settings, ~/.claude/hooks and the canonical tree', () => {
+  const seedRetired = (extra: string[]) => {
     const canonicalDir = join(recallDir, 'shared', 'hooks');
     mkdirSync(canonicalDir, { recursive: true });
     writeFileSync(join(canonicalDir, 'RecallTelosSync.ts'), '// old');
     symlinkSync(join(canonicalDir, 'RecallTelosSync.ts'), join(claudeDir, 'hooks', 'RecallTelosSync.ts'));
-    writeFileSync(join(claudeDir, 'hooks', 'UserTelos.ts'), '// user');
-    mkdirSync(join(claudeDir, 'hooks', 'real'));
-    const outside = join(recallDir, 'outside', 'sub');
-    mkdirSync(outside, { recursive: true });
-    writeFileSync(join(recallDir, 'outside', 'RecallTelosSync.ts'), '// external');
-    symlinkSync(outside, join(claudeDir, 'hooks', 'ext'));
     writeFileSync(settingsFile, JSON.stringify({
       hooks: {
         SessionStart: [
           { matcher: '', hooks: [{ type: 'command', command: `bun run ${claudeDir}/hooks/RecallTelosSync.ts`, timeout: 10000 }] },
-          { matcher: '', hooks: [{ type: 'command', command: 'bun run /x/RecallTelosSyncCustom.ts' }] },
           { matcher: '', hooks: [{ type: 'command', command: `/usr/local/bin/bun run ${claudeDir}//hooks/./RecallTelosSync.ts` }] },
-          { matcher: '', hooks: [{ type: 'command', command: 'bun run /mine/hooks/RecallTelosSync.ts' }] },
-          { matcher: '', hooks: [{ type: 'command', command: 'bun run .claude/hooks/RecallTelosSync.ts' }] },
-          { matcher: '', hooks: [{ type: 'command', command: `bun run ${claudeDir}/hooks/x/../RecallTelosSync.ts` }] },
-          { matcher: '', hooks: [{ type: 'command', command: `bun run ${claudeDir}/hooks/real/../RecallTelosSync.ts` }] },
-          { matcher: '', hooks: [{ type: 'command', command: `bun run ${claudeDir}/../.claude/hooks/RecallTelosSync.ts` }] },
-          { matcher: '', hooks: [{ type: 'command', command: `bun run ${claudeDir}/hooks/ext/../RecallTelosSync.ts` }] },
-          { matcher: '', hooks: [{ type: 'command', command: `bun run ${claudeDir}/hooks/RecallTelosSync.ts.bak` }] },
+          ...extra.map(command => ({ matcher: '', hooks: [{ type: 'command', command }] })),
         ],
       },
     }));
+    return canonicalDir;
+  };
 
-    const r = runConfigureHooks();
-    expect(r.status).toBe(0);
-
+  test('retired RecallTelosSync: Recall registrations and files are removed, other hooks kept', () => {
+    const canonicalDir = seedRetired(['bun run /x/RecallTelosSyncCustom.ts', `bun run ${claudeDir}/hooks/RecallTelosSync.ts.bak`]);
+    writeFileSync(join(claudeDir, 'hooks', 'UserTelos.ts'), '// user');
+    expect(runConfigureHooks().status).toBe(0);
     const start = hooksForEvent(readSettings(), 'SessionStart');
-    expect(start).not.toContain(`bun run ${claudeDir}/hooks/RecallTelosSync.ts`);
-    expect(start.some(c => c.includes('//hooks/./RecallTelosSync.ts'))).toBe(false);
+    expect(start.filter(c => /RecallTelosSync\.ts$/.test(c))).toEqual([]);
     expect(start).toContain('bun run /x/RecallTelosSyncCustom.ts');
-    expect(start).toContain('bun run /mine/hooks/RecallTelosSync.ts');
-    expect(start).toContain('bun run .claude/hooks/RecallTelosSync.ts');
-    expect(start).toContain(`bun run ${claudeDir}/hooks/x/../RecallTelosSync.ts`);
-    expect(start).not.toContain(`bun run ${claudeDir}/hooks/real/../RecallTelosSync.ts`);
-    expect(start).not.toContain(`bun run ${claudeDir}/../.claude/hooks/RecallTelosSync.ts`);
-    expect(start).toContain(`bun run ${claudeDir}/hooks/ext/../RecallTelosSync.ts`);
     expect(start).toContain(`bun run ${claudeDir}/hooks/RecallTelosSync.ts.bak`);
     expect(start.some(c => c.includes('RecallStart'))).toBe(true);
     expect(existsSync(join(claudeDir, 'hooks', 'RecallTelosSync.ts'))).toBe(false);
     expect(existsSync(join(canonicalDir, 'RecallTelosSync.ts'))).toBe(false);
     expect(existsSync(join(claudeDir, 'hooks', 'UserTelos.ts'))).toBe(true);
+  });
+
+  test('retired RecallTelosSync: any other command naming it is kept and so is the file it may run', () => {
+    const others = [
+      'bun run .claude/hooks/RecallTelosSync.ts',
+      `bun run ${claudeDir}/hooks/real/../RecallTelosSync.ts`,
+      `bun run ${claudeDir}/hooks/UserAlias.ts`,
+    ];
+    const canonicalDir = seedRetired(others);
+    expect(runConfigureHooks().status).toBe(0);
+    const start = hooksForEvent(readSettings(), 'SessionStart');
+    for (const c of others) expect(start).toContain(c);
+    expect(start).not.toContain(`bun run ${claudeDir}/hooks/RecallTelosSync.ts`);
+    expect(existsSync(join(claudeDir, 'hooks', 'RecallTelosSync.ts'))).toBe(true);
+    expect(existsSync(join(canonicalDir, 'RecallTelosSync.ts'))).toBe(true);
+  });
+
+  test('retired RecallTelosSync: a user-owned file at the hook path is never treated as Recall', () => {
+    writeFileSync(join(tempRoot, 'mine.ts'), '// mine');
+    symlinkSync(join(tempRoot, 'mine.ts'), join(claudeDir, 'hooks', 'RecallTelosSync.ts'));
+    writeFileSync(settingsFile, JSON.stringify({ hooks: { SessionStart: [
+      { matcher: '', hooks: [{ type: 'command', command: `bun run ${claudeDir}/hooks/RecallTelosSync.ts` }] },
+    ] } }));
+    expect(runConfigureHooks().status).toBe(0);
+    expect(hooksForEvent(readSettings(), 'SessionStart')).toContain(`bun run ${claudeDir}/hooks/RecallTelosSync.ts`);
+    expect(existsSync(join(claudeDir, 'hooks', 'RecallTelosSync.ts'))).toBe(true);
   });
 });
