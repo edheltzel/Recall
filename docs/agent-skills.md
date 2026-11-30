@@ -102,6 +102,12 @@ Browse and view Library of Alexandria entries.
 
 **Usage:** `/do-recall-loa`
 
+### do-recall-telos
+
+Interview the user one question at a time to fill their TELOS (mission, goals, problems, strategies, challenges), or check in on existing entries (still right, outdated, skip). Writes only through `recall telos add` and `recall telos update`. User-invoked only (`disable-model-invocation: true`).
+
+**Usage:** `/do-recall-telos` or `/do-recall-telos goals`
+
 ## Installation
 
 Skill names use the canonical `do-recall-*` namespace. Claude and Codex load them from their native plugins; Pi loads them from the native package; omp loads them from `~/.omp/agent/skills/do-recall-*`. Installer per-file links remain for hosts without a plugin attach. Canonicals live under `~/.agents/Recall/shared/skills/<name>/`. Source files are in `agent-skills/` in the Recall repository.

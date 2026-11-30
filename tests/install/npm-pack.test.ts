@@ -76,10 +76,10 @@ describe('npm package: files whitelist', () => {
   // must ship every one — a partial pack (the pre-#230 failure mode) silently
   // blanks the surface. Enumerate all 10 explicitly rather than trusting the
   // agent-skills/ prefix alone (which passes with just 1 of 10 present).
-  test('bundles all 10 agent-skills/<name>/SKILL.md', () => {
+  test('bundles all 11 agent-skills/<name>/SKILL.md', () => {
     const skills = [
       'do-recall-add', 'do-recall-doctor', 'do-recall-dump', 'do-recall-loa', 'do-recall-promote',
-      'do-recall-recent', 'do-recall-scout', 'do-recall-search', 'do-recall-stats', 'do-recall-update',
+      'do-recall-recent', 'do-recall-scout', 'do-recall-search', 'do-recall-stats', 'do-recall-telos', 'do-recall-update',
     ];
     for (const name of skills) {
       expect(has(`agent-skills/${name}/SKILL.md`)).toBe(true);

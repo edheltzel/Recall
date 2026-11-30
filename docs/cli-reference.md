@@ -208,10 +208,12 @@ recall import --yes -v                  # Import all sessions from ~/.claude/pro
 recall import-legacy --yes              # Import DISTILLED.md extracts as LoA entries
 recall docs import --dry-run            # Preview document imports
 recall docs import --yes                # Import standalone markdown documents
-recall telos import --dry-run           # Preview TELOS imports
-recall telos import --yes -u            # Import TELOS framework (update existing)
+recall telos add goal "Ship Recall 1.0"  # Add an entry (next free code, e.g. G0)
+recall telos update G0 --content "..."  # Change one existing entry
 recall telos list -t goal               # List TELOS entries of type: goal
-recall telos show GOALS                 # Show the GOALS entry by code
+recall telos list --json                # Same, as a JSON array
+recall telos show G0                    # Show one entry by code
+recall telos import --dir ./TELOS --dry-run  # Preview a one-shot import of old TELOS markdown
 recall telos search "purpose"           # Search TELOS entries
 recall telos search "purpose" -t goal   # Same search, one type
 recall docs list                        # List imported documents
@@ -227,7 +229,7 @@ recall scrub-archive --dry-run          # Preview legacy archive redaction
 
 `recall docs` manages standalone reference documents (markdown files) that should be searchable alongside session memory.
 
-`recall telos` manages TELOS framework entries (`problem`, `mission`, `goal`, `challenge`, `strategy`). The `-u` flag updates existing entries rather than skipping them on reimport. `recall telos search` takes a query, optional `-t` type, and `-l` (default 10).
+`recall telos` manages TELOS entries in the `telos` table, the only TELOS store. Types: `identity`, `problem`, `mission`, `goal`, `challenge`, `strategy`, `project`, `skill`, `aspiration`, `metric`, `other`. The usual way to fill it is the `/do-recall-telos` interview. `add` refuses an existing code and `update` changes only the fields you pass, so nothing is overwritten silently. `import` needs `--dir` and only adds codes that are not already present. `recall telos search` takes a query, optional `-t` type, and `-l` (default 10).
 
 `recall docs list` lists imported documents. `recall docs search` searches them (`-l`, default 10). `recall docs show <id>` prints one document.
 

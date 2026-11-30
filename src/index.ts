@@ -21,7 +21,7 @@ import { runCapture } from './commands/capture.js';
 import { runStart } from './commands/start.js';
 import { runImportLegacy } from './commands/import-legacy.js';
 import { runScrubArchive } from './commands/scrub-archive.js';
-import { runImportTelos, runTelosList, runTelosShow, runTelosSearch } from './commands/import-telos.js';
+import { runImportTelos, runTelosAdd, runTelosUpdate, runTelosList, runTelosShow, runTelosSearch, TELOS_TYPES } from './commands/import-telos.js';
 import { runImportDocs, runDocsList, runDocsSearch, runDocsShow } from './commands/import-docs.js';
 import { runSupersede, runRevert, runList as runDecisionList } from './commands/decision.js';
 import { runPrune } from './commands/prune.js';
@@ -466,18 +466,54 @@ const telosCmd = program
   .description('TELOS framework - purpose, goals, strategies');
 
 telosCmd
+  .command('add <type> <title>')
+  .description(`Add a TELOS entry; never overwrites an existing code (${TELOS_TYPES.join(', ')})`)
+  .option('-c, --content <text>', 'Full text (defaults to the title)')
+  .option('--code <code>', 'Explicit code (default: next free, e.g. G0, M0)')
+  .option('--category <name>', 'Optional category')
+  .option('--json', 'Print the stored entry as JSON')
+  .action((type, title, options) => {
+    runTelosAdd(type, title, {
+      content: options.content,
+      code: options.code,
+      category: options.category,
+      json: options.json
+    });
+    closeDb();
+  });
+
+telosCmd
+  .command('update <code>')
+  .description('Change fields of one existing TELOS entry')
+  .option('--title <text>', 'New title')
+  .option('-c, --content <text>', 'New full text')
+  .option('-t, --type <type>', 'New type')
+  .option('--category <name>', 'New category (empty clears it)')
+  .option('--json', 'Print the stored entry as JSON')
+  .action((code, options) => {
+    runTelosUpdate(code, {
+      title: options.title,
+      content: options.content,
+      type: options.type,
+      category: options.category,
+      json: options.json
+    });
+    closeDb();
+  });
+
+telosCmd
   .command('import')
-  .description('Import TELOS')
+  .description('One-shot import of leftover TELOS markdown from a folder you name; never overwrites')
+  .requiredOption('-d, --dir <path>', 'Folder of TELOS .md files')
   .option('--dry-run', 'Preview what would be imported')
   .option('-v, --verbose', 'Show detailed progress')
   .option('-y, --yes', 'Confirm import')
-  .option('-u, --update', 'Update existing entries')
   .action((options) => {
     runImportTelos({
+      dir: options.dir,
       dryRun: options.dryRun,
       verbose: options.verbose,
-      yes: options.yes,
-      update: options.update
+      yes: options.yes
     });
     closeDb();
   });
@@ -487,10 +523,12 @@ telosCmd
   .description('List TELOS entries')
   .option('-t, --type <type>', 'Filter by type (problem, mission, goal, challenge, strategy)')
   .option('-l, --limit <n>', 'Max entries', '50')
+  .option('--json', 'Print entries as a JSON array')
   .action((options) => {
     runTelosList({
       type: options.type,
-      limit: parseInt(options.limit, 10)
+      limit: parseInt(options.limit, 10),
+      json: options.json
     });
     closeDb();
   });

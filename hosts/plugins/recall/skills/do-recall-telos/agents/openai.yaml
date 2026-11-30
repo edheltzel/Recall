@@ -1,0 +1,5 @@
+interface:
+  display_name: "Recall Telos"
+  short_description: "Interview to fill or check in on your TELOS"
+policy:
+  allow_implicit_invocation: false

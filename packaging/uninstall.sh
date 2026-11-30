@@ -159,6 +159,7 @@ RECALL_SKILL_NAMES=(
   do-recall-scout
   do-recall-search
   do-recall-stats
+  do-recall-telos
   do-recall-update
   "${RECALL_LEGACY_SKILL_NAMES[@]}"
 )
