@@ -131,4 +131,19 @@ describe('recall telos writer', () => {
     expect(errs.join('\n')).toContain('Two files map to TELOS code MISSION');
     expect(rows()).toEqual([]);
   });
+
+  test('import scrubs and reports secret-like text from markdown', () => {
+    const key = 'sk-ant-api03-' + 'B'.repeat(40);
+    const dir = mkdtempSync(join(tmpdir(), 'telos-'));
+    writeFileSync(join(dir, 'GOALS.md'), `# Goals ${key}\nbody`);
+    runImportTelos({ dir, yes: true });
+    expect(JSON.stringify(rows())).not.toContain(key);
+    expect(errs.join('\n')).toContain('Redacted');
+  });
+
+  test('list rejects a bad --limit instead of crashing', () => {
+    runTelosList({ limit: Number.NaN });
+    expect(process.exitCode).toBe(1);
+    expect(errs.join('\n')).toContain('--limit');
+  });
 });

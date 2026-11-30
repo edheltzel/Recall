@@ -2361,14 +2361,19 @@ recall_retire_hooks() {
     rm -f "$RECALL_SHARED_HOOKS_DIR/$hook.ts"
   done
   [[ -f "$settings_file" ]] || return 0
-  if SETTINGS_FILE="$settings_file" RETIRED="${RECALL_RETIRED_HOOKS[*]}" JSONC_LIB="$_RECALL_JSONC_LIB" bun -e '
+  if SETTINGS_FILE="$settings_file" HOOKS_DIR="$CLAUDE_DIR/hooks" RETIRED="${RECALL_RETIRED_HOOKS[*]}" JSONC_LIB="$_RECALL_JSONC_LIB" bun -e '
     const { readJsoncObject, validateClaudeConfigShape, writeJsonAtomic } = await import(process.env.JSONC_LIB);
     const file = process.env.SETTINGS_FILE;
     const retired = process.env.RETIRED.split(" ").filter(Boolean);
     const cfg = readJsoncObject(file, true);
     validateClaudeConfigShape(cfg);
     if (!cfg.hooks) process.exit(0);
-    const isRetired = h => h && typeof h.command === "string" && retired.some(n => h.command.includes("/" + n + ".ts"));
+    const owned = new Set(retired.map(n => process.env.HOOKS_DIR + "/" + n + ".ts"));
+    const isRetired = h => {
+      if (!h || typeof h.command !== "string") return false;
+      const parts = h.command.trim().split(/\s+/);
+      return parts.length === 3 && parts[1] === "run" && /(^|\/)bun$/.test(parts[0]) && owned.has(parts[2]);
+    };
     let changed = false;
     for (const event of Object.keys(cfg.hooks)) {
       const kept = [];

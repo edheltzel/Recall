@@ -255,9 +255,11 @@ export function runImportTelos(options: ImportTelosOptions): void {
     return;
   }
 
+  const redactions: string[] = [];
   getDb().transaction(() => {
-    for (const e of fresh) insertTelos(e);
+    for (const e of fresh) redactions.push(...insertTelos(e));
   })();
+  warnRedactions([...new Set(redactions)]);
   console.log(`Imported ${fresh.length}. Existing entries were not changed; use \`recall telos update <code>\` for those.`);
 }
 
@@ -270,6 +272,10 @@ export function runTelosList(options: { type?: string; limit?: number; json?: bo
     params.push(options.type);
   }
   sql += ' ORDER BY type, code';
+  if (options.limit !== undefined && (!Number.isInteger(options.limit) || options.limit < 1)) {
+    fail('--limit must be a positive whole number.');
+    return;
+  }
   const limit = options.limit ?? (options.json ? undefined : 50);
   if (limit !== undefined) {
     sql += ' LIMIT ?';
