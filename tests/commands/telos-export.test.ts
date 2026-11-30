@@ -21,6 +21,7 @@ beforeEach(() => {
   const db = new Database(env.RECALL_DB_PATH!);
   db.prepare("INSERT INTO telos (code, type, title, content) VALUES ('M0', 'mission', 'Help agents remember', 'Durable memory')").run();
   db.prepare("INSERT INTO telos (code, type, category, title, content) VALUES ('G/1', 'goal', 'work', 'Ship', 'Ship it')").run();
+  db.prepare("INSERT INTO telos (code, type, title, content) VALUES ('G_1', 'goal', 'Other', 'Distinct')").run();
   db.close();
 });
 
@@ -37,8 +38,8 @@ describe('recall telos export', () => {
     const dir = join(temp, 'Vault');
     const first = run('telos', 'export', '--dir', dir, '--json');
     expect(first.status).toBe(0);
-    expect(JSON.parse(first.stdout).count).toBe(2);
-    expect(readdirSync(dir).sort()).toEqual(['recall-telos-G_1.md', 'recall-telos-M0.md']);
+    expect(JSON.parse(first.stdout).count).toBe(3);
+    expect(readdirSync(dir).sort()).toEqual(['recall-telos-G_2f1.md', 'recall-telos-G_5f1.md', 'recall-telos-M0.md']);
     const note = readFileSync(join(dir, 'recall-telos-M0.md'), 'utf8');
     expect(note).toContain('tags: [recall, telos]');
     expect(note).toContain('# M0: Help agents remember');
@@ -47,7 +48,7 @@ describe('recall telos export', () => {
     const again = run('telos', 'export', '--json');
     expect(again.status).toBe(0);
     expect(JSON.parse(again.stdout).directory).toBe(dir);
-    expect(readdirSync(dir)).toHaveLength(2);
+    expect(readdirSync(dir)).toHaveLength(3);
 
     const learnings = run('learnings', 'export', '--since', '24h', '--json');
     expect(learnings.status).toBe(0);

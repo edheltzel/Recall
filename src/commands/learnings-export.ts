@@ -1,7 +1,7 @@
-import { constants, lstatSync, mkdirSync, realpathSync, renameSync, unlinkSync, writeFileSync, openSync, closeSync } from 'fs';
-import { randomUUID } from 'crypto';
+import { constants, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync, openSync, closeSync } from 'fs';
+import { createHash, randomUUID } from 'crypto';
 import { join, resolve } from 'path';
-import { getDb } from '../db/connection.js';
+import { getDb, getDbPath } from '../db/connection.js';
 import { getLearningsOutputDir, setLearningsOutputDir } from '../lib/output-dir.js';
 
 type LearningsExportOptions = {
@@ -40,17 +40,29 @@ function checkFolder(directory: string): void {
   }
 }
 
-function checkNote(path: string): void {
+export function ownerLine(): string {
+  const path = getDbPath();
+  let real = path;
+  try { real = realpathSync(path); } catch {}
+  return `recall_db: ${createHash('sha256').update(real).digest('hex').slice(0, 16)}`;
+}
+
+function checkNote(path: string, owner: string): void {
   const stat = lstatSync(path, { throwIfNoEntry: false });
-  if (stat && (stat.isSymbolicLink() || !stat.isFile())) {
+  if (!stat) return;
+  if (stat.isSymbolicLink() || !stat.isFile()) {
     throw new Error(`Refusing non-regular output note: ${path}`);
+  }
+  if (!readFileSync(path, 'utf8').split('\n').includes(owner)) {
+    throw new Error(`Refusing to replace ${path}: it was not written by this Recall database. Move it or choose another --dir.`);
   }
 }
 
-function renderLearning(row: ExportLearning): string {
+function renderLearning(row: ExportLearning, owner: string): string {
   const metadata = [
     '---',
     'tags: [recall]',
+    owner,
     `id: ${row.id}`,
     `created_at: ${JSON.stringify(row.created_at)}`,
     `project: ${JSON.stringify(row.project)}`,
@@ -64,11 +76,11 @@ function renderLearning(row: ExportLearning): string {
   return metadata.join('\n') + '\n';
 }
 
-function writeNote(directory: string, canonical: string, filename: string, content: string): void {
+function writeNote(directory: string, canonical: string, filename: string, content: string, owner: string): void {
   checkFolder(directory);
   if (realpathSync(directory) !== canonical) throw new Error('Output folder changed during export');
   const target = join(canonical, filename);
-  checkNote(target);
+  checkNote(target, owner);
   const temporary = join(canonical, `.recall-${randomUUID()}.tmp`);
   const fd = openSync(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
   try {
@@ -79,6 +91,7 @@ function writeNote(directory: string, canonical: string, filename: string, conte
     }
     checkFolder(directory);
     if (realpathSync(directory) !== canonical) throw new Error('Output folder changed during export');
+    checkNote(target, owner);
     renameSync(temporary, target);
   } finally {
     try { unlinkSync(temporary); } catch (error) {
@@ -100,14 +113,14 @@ export function resolveExportFolder(dir: string | undefined): string {
   return directory;
 }
 
-export function writeNotes(directory: string, notes: NoteFile[], options: { dir?: string; dryRun?: boolean }): string[] {
+export function writeNotes(directory: string, notes: NoteFile[], owner: string, options: { dir?: string; dryRun?: boolean }): string[] {
   const files = notes.map(note => join(directory, note.filename));
-  for (const file of files) checkNote(file);
+  for (const file of files) checkNote(file, owner);
   if (!options.dryRun) {
     mkdirSync(directory, { recursive: true });
     checkFolder(directory);
     const canonical = realpathSync(directory);
-    for (const note of notes) writeNote(directory, canonical, note.filename, note.content);
+    for (const note of notes) writeNote(directory, canonical, note.filename, note.content, owner);
     if (options.dir !== undefined) setLearningsOutputDir(directory);
   }
   return files;
@@ -123,7 +136,8 @@ export function runLearningsExport(options: LearningsExportOptions): void {
     WHERE julianday(created_at) >= julianday(?) AND julianday(created_at) <= julianday(?)
     ORDER BY julianday(created_at), id
   `).all(since, now.toISOString()) as ExportLearning[];
-  const files = writeNotes(directory, rows.map(row => ({ filename: `recall-learning-${row.id}.md`, content: renderLearning(row) })), options);
+  const owner = ownerLine();
+  const files = writeNotes(directory, rows.map(row => ({ filename: `recall-learning-${row.id}.md`, content: renderLearning(row, owner) })), owner, options);
   const result = { directory, since, until: now.toISOString(), dry_run: !!options.dryRun, count: rows.length, files };
   if (options.json) console.log(JSON.stringify(result));
   else console.log(`${options.dryRun ? 'Would write' : 'Wrote'} ${rows.length} learning note(s) to ${directory}${files.length ? '\n' + files.join('\n') : ''}`);
