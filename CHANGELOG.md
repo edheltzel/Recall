@@ -13,7 +13,6 @@ note in the 0.9.0 entry.
 ## [Unreleased]
 
 ### Added
-- **TELOS interview**: the user-invoked `do-recall-telos` skill fills mission, goals, problems, strategies and challenges one question at a time, and later runs check in on what is stored. New `recall telos add` and `recall telos update` write without overwriting existing codes, and `recall telos list --json` returns every matching row. (#354)
 - **`recall browse`**: read-only terminal dashboard over memory, with a plain listing when stdout is not a TTY. `recent`, `show` and `stats` share its display helpers. (#349, #351)
 - **`recall-tui`**: optional Go dashboard in `hosts/tui` with LoA, Decisions, Learnings, Stats and Doctor tabs. It only calls the CLI. `--json` output on `loa list|show|quote|write`, `search`, `recent decisions|learnings`, `stats` and `doctor` is documented in [the TUI contract](docs/tui-contract.md). Not installed by `install.sh`. (#352, #353)
 - **Cross-project learned tail**: `recall learn` writes notes that hold across projects into the managed `<!-- recall:begin -->` block, and `recall promote --json` plus the `do-recall-promote` skill list candidates for GAP's policy. (#346)
@@ -26,10 +25,6 @@ note in the 0.9.0 entry.
 ### Changed
 - **SQLite locking**: every connection sets a 5-second busy timeout before WAL setup, and writers keep at most 64 MiB of WAL after a reset. (#335)
 - **Backups**: install and update keep the newest two full snapshots plus `latest`, and CLI backup paths follow the current `HOME`. (#330)
-- **TELOS import**: `recall telos import` now needs `--dir <path>` and only adds codes that are not already stored. It no longer reads PAI or LifeOS folders. (#354)
-
-### Removed
-- **`RecallTelosSync.ts`**: the TELOS auto-sync SessionStart hook is gone. Install and update remove only Recall's own registration; the script stays until uninstall so any alias you added keeps working. (#354, #253)
 
 ### Fixed
 - **Schema**: fresh databases include `confidence` on decisions and learnings, matching migrated ones. (#332)
@@ -38,7 +33,7 @@ note in the 0.9.0 entry.
 - **MCP template**: `templates/mcp.json.template` registers `recall-mcp`. (#338)
 
 ### Security
-- **Scrubbing**: learning tags and TELOS entries go through the same secret scrub as other explicit writes, and dump messages are scrubbed before storage. (#333, #354, #331)
+- **Scrubbing**: learning tags go through the same secret scrub as other explicit writes, and dump messages are scrubbed before storage. (#333, #331)
 
 ## [0.10.2] - 2026-10-13
 
