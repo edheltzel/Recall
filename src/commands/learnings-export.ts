@@ -87,31 +87,43 @@ function writeNote(directory: string, canonical: string, filename: string, conte
   }
 }
 
+export type NoteFile = { filename: string; content: string };
+
+export function resolveExportFolder(dir: string | undefined): string {
+  if (dir !== undefined && (!dir.trim() || dir.includes('\0'))) {
+    throw new Error('--dir must be a non-empty folder path');
+  }
+  const chosen = dir ?? getLearningsOutputDir();
+  if (!chosen) throw new Error('No Obsidian output folder is stored. Pass --dir <folder> on the first run.');
+  const directory = resolve(chosen);
+  checkFolder(directory);
+  return directory;
+}
+
+export function writeNotes(directory: string, notes: NoteFile[], options: { dir?: string; dryRun?: boolean }): string[] {
+  const files = notes.map(note => join(directory, note.filename));
+  for (const file of files) checkNote(file);
+  if (!options.dryRun) {
+    mkdirSync(directory, { recursive: true });
+    checkFolder(directory);
+    const canonical = realpathSync(directory);
+    for (const note of notes) writeNote(directory, canonical, note.filename, note.content);
+    if (options.dir !== undefined) setLearningsOutputDir(directory);
+  }
+  return files;
+}
+
 export function runLearningsExport(options: LearningsExportOptions): void {
   const now = new Date();
   const since = windowStart(options.since, now).toISOString();
-  if (options.dir !== undefined && (!options.dir.trim() || options.dir.includes('\0'))) {
-    throw new Error('--dir must be a non-empty folder path');
-  }
-  const chosen = options.dir ?? getLearningsOutputDir();
-  if (!chosen) throw new Error('No learnings output folder is stored. Pass --dir <folder> on the first run.');
-  const directory = resolve(chosen);
-  checkFolder(directory);
+  const directory = resolveExportFolder(options.dir);
   const rows = getDb().prepare(`
     SELECT id, created_at, project, problem, solution, prevention, confidence, importance
     FROM learnings
     WHERE julianday(created_at) >= julianday(?) AND julianday(created_at) <= julianday(?)
     ORDER BY julianday(created_at), id
   `).all(since, now.toISOString()) as ExportLearning[];
-  const files = rows.map(row => join(directory, `recall-learning-${row.id}.md`));
-  for (const file of files) checkNote(file);
-  if (!options.dryRun) {
-    mkdirSync(directory, { recursive: true });
-    checkFolder(directory);
-    const canonical = realpathSync(directory);
-    for (const row of rows) writeNote(directory, canonical, `recall-learning-${row.id}.md`, renderLearning(row));
-    if (options.dir !== undefined) setLearningsOutputDir(directory);
-  }
+  const files = writeNotes(directory, rows.map(row => ({ filename: `recall-learning-${row.id}.md`, content: renderLearning(row) })), options);
   const result = { directory, since, until: now.toISOString(), dry_run: !!options.dryRun, count: rows.length, files };
   if (options.json) console.log(JSON.stringify(result));
   else console.log(`${options.dryRun ? 'Would write' : 'Wrote'} ${rows.length} learning note(s) to ${directory}${files.length ? '\n' + files.join('\n') : ''}`);

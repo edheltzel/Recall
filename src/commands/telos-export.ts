@@ -1,0 +1,42 @@
+import { getDb } from '../db/connection.js';
+import { resolveExportFolder, writeNotes } from './learnings-export.js';
+
+type TelosExportOptions = {
+  dir?: string;
+  dryRun?: boolean;
+  json?: boolean;
+};
+
+type TelosNote = {
+  code: string;
+  type: string;
+  category: string | null;
+  title: string;
+  content: string;
+  updated_at: string;
+};
+
+function safeCode(code: string): string {
+  return code.replace(/[^A-Za-z0-9_-]/g, '_');
+}
+
+function renderTelos(row: TelosNote): string {
+  const lines = [
+    '---',
+    'tags: [recall, telos]',
+    `code: ${JSON.stringify(row.code)}`,
+    `type: ${JSON.stringify(row.type)}`,
+  ];
+  if (row.category) lines.push(`category: ${JSON.stringify(row.category)}`);
+  lines.push(`updated_at: ${JSON.stringify(row.updated_at)}`, '---', '', `# ${row.code}: ${row.title}`, '', row.content);
+  return lines.join('\n') + '\n';
+}
+
+export function runTelosExport(options: TelosExportOptions): void {
+  const directory = resolveExportFolder(options.dir);
+  const rows = getDb().prepare('SELECT code, type, category, title, content, updated_at FROM telos ORDER BY type, code').all() as TelosNote[];
+  const files = writeNotes(directory, rows.map(row => ({ filename: `recall-telos-${safeCode(row.code)}.md`, content: renderTelos(row) })), options);
+  const result = { directory, dry_run: !!options.dryRun, count: rows.length, files };
+  if (options.json) console.log(JSON.stringify(result));
+  else console.log(`${options.dryRun ? 'Would write' : 'Wrote'} ${rows.length} TELOS note(s) to ${directory}${files.length ? '\n' + files.join('\n') : ''}`);
+}
