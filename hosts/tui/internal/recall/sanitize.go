@@ -2,6 +2,7 @@ package recall
 
 import (
 	"reflect"
+	"strconv"
 	"strings"
 )
 
@@ -29,6 +30,14 @@ func Sanitize(s string) string {
 		}
 	}
 	return out.String()
+}
+
+func Visible(s string) string {
+	if !needsSanitize(s) {
+		return s
+	}
+	q := strconv.QuoteToASCII(s)
+	return q[1 : len(q)-1]
 }
 
 func needsSanitize(s string) bool {
@@ -97,6 +106,9 @@ func sanitizeValue(v reflect.Value) {
 		}
 	case reflect.Struct:
 		for i := 0; i < v.NumField(); i++ {
+			if v.Type().Field(i).Tag.Get("sanitize") == "-" {
+				continue
+			}
 			sanitizeValue(v.Field(i))
 		}
 	case reflect.Slice, reflect.Array:

@@ -38,7 +38,7 @@ type detailLoadedMsg struct {
 }
 
 type writeDoneMsg struct {
-	out string
+	res recall.WriteResult
 	err error
 }
 
@@ -62,11 +62,9 @@ type Model struct {
 	statusIs bool
 	err      error
 
-	detail     detail
-	writeCheck bool
-	prevMaxID  int
-	tab        int
-	panels     [tabCount]panel
+	detail detail
+	tab    int
+	panels [tabCount]panel
 }
 
 func New(client *recall.Client) Model {
@@ -111,8 +109,8 @@ func (m Model) loadDetail(id int) tea.Cmd {
 func (m Model) write(title, project string) tea.Cmd {
 	client := m.client
 	return func() tea.Msg {
-		out, err := client.Write(context.Background(), title, project, "")
-		return writeDoneMsg{out: out, err: err}
+		res, err := client.Write(context.Background(), title, project, "")
+		return writeDoneMsg{res: res, err: err}
 	}
 }
 
@@ -208,14 +206,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err == nil {
 			m.all = msg.items
 			m.applyFilter()
-			if m.writeCheck {
-				m.writeCheck = false
-				if maxLoaID(msg.items) > m.prevMaxID {
-					m.status, m.statusIs = "LoA written", false
-				} else {
-					m.status, m.statusIs = "Nothing written: no new messages since the last LoA", false
-				}
-			}
 		}
 		return m, nil
 	case panelLoadedMsg:
@@ -242,21 +232,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status, m.statusIs = "write failed: "+firstLine(recall.Sanitize(msg.err.Error())), true
 			return m, nil
 		}
-		m.writeCheck, m.prevMaxID = true, maxLoaID(m.all)
+		if !msg.res.Written || msg.res.ID == nil {
+			m.status, m.statusIs = "Nothing written: no new messages since the last LoA", false
+			return m, nil
+		}
+		m.status, m.statusIs = fmt.Sprintf("LoA #%d written", *msg.res.ID), false
 		m.loading = true
 		return m, m.loadList()
 	case tea.KeyPressMsg:
 		return m.updateKey(msg)
 	}
 	return m, nil
-}
-
-func maxLoaID(items []recall.Loa) int {
-	top := 0
-	for _, l := range items {
-		top = max(top, l.IDValue())
-	}
-	return top
 }
 
 func firstLine(s string) string {
@@ -433,6 +419,8 @@ func (m Model) render() string {
 	switch m.mode {
 	case modeDetail:
 		b.WriteString(m.renderDetail())
+	case modeWriteConfirm:
+		b.WriteString(m.renderConfirm())
 	default:
 		b.WriteString(m.renderList())
 	}
@@ -453,7 +441,7 @@ func (m Model) renderList() string {
 	} else {
 		head := fmt.Sprintf("%d/%d", len(m.visible), len(m.all))
 		if m.project != "" {
-			head += " [" + m.project + "]"
+			head += " [" + recall.Visible(m.project) + "]"
 		}
 		b.WriteString(m.th.dim.Render(m.clip(head)) + "\n")
 	}
@@ -487,7 +475,7 @@ func (m Model) renderRows() string {
 		l := m.visible[i]
 		line1 := fmt.Sprintf("#%d %s", l.IDValue(), l.Date())
 		if p := l.ProjectName(); p != "" {
-			line1 += " [" + recall.Sanitize(p) + "]"
+			line1 += " [" + recall.Visible(p) + "]"
 		}
 		line2 := "  " + recall.Sanitize(l.Title)
 		line3 := fmt.Sprintf("  %d messages", l.Count)
@@ -508,12 +496,6 @@ func (m Model) footer() string {
 	switch m.mode {
 	case modeWriteTitle:
 		return m.title.View() + m.th.dim.Render("  enter confirm  esc cancel")
-	case modeWriteConfirm:
-		filed := "the project detected from the current directory"
-		if m.project != "" {
-			filed = m.project
-		}
-		return m.th.errText.Render(fmt.Sprintf("Send ALL messages since the last LoA, from every project, to fabric as %q and file it under %s? y/enter yes, any key cancels", strings.TrimSpace(m.title.Value()), filed))
 	case modeWriting:
 		return m.spin.View() + " writing LoA via fabric..."
 	case modeFilter:
@@ -529,6 +511,21 @@ func (m Model) footer() string {
 		return m.th.bar.Render("tab switch  j/k move  enter open  R reload  q quit")
 	}
 	return m.th.bar.Render("tab switch  j/k move  enter open  / filter  p project  w write  q quit")
+}
+
+func (m Model) renderConfirm() string {
+	filed := "the project detected from the current directory"
+	if m.project != "" {
+		filed = recall.Visible(m.project)
+	}
+	wrap := lipgloss.NewStyle().Width(max(10, m.width))
+	var b strings.Builder
+	b.WriteString(m.th.title.Render(m.clip("Write Curated LoA")) + "\n\n")
+	b.WriteString(m.th.errText.Render(wrap.Render("Sends ALL messages since the last LoA, from every project, to fabric.")) + "\n\n")
+	b.WriteString(wrap.Render("Title: "+recall.Sanitize(strings.TrimSpace(m.title.Value()))) + "\n")
+	b.WriteString(wrap.Render("Filed under: "+filed) + "\n\n")
+	b.WriteString(m.th.bar.Render(wrap.Render("y/enter write   any other key cancels")))
+	return b.String()
 }
 
 func (m Model) renderDetail() string {

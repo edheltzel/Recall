@@ -107,6 +107,7 @@ recall loa write "Session Title"              # Capture messages since last LoA 
 recall loa write "VPN Config" -p infra        # Tag with project
 recall loa write "VPN Part 2" -c 1            # Continue from previous entry (chain)
 recall loa write "Auth System" -t "auth"      # Add tags
+recall loa write "Nightly" --json             # Print {written, id, project, message_count}
 recall loa list                               # List recent entries
 recall loa show 1                             # View extract body for entry #1
 recall loa quote 1                            # View raw source messages for entry #1

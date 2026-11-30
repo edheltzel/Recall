@@ -15,17 +15,18 @@ interface LoaOptions {
   tags?: string;
   limit?: number;
   since?: string; // ISO timestamp to start from
+  json?: boolean;
 }
 
 /**
  * Auto-embed a new LoA entry for semantic search (Phase 3)
  * Runs asynchronously after LoA creation - non-blocking
  */
-async function autoEmbedLoaEntry(id: number, title: string, fabricExtract: string): Promise<void> {
+async function autoEmbedLoaEntry(id: number, title: string, fabricExtract: string, log: (msg: string) => void): Promise<void> {
   try {
     const serviceStatus = await checkEmbeddingService();
     if (!serviceStatus.available) {
-      console.log(`  ⚠ Embedding skipped (service unavailable)`);
+      log(`  ⚠ Embedding skipped (service unavailable)`);
       return;
     }
 
@@ -39,30 +40,35 @@ async function autoEmbedLoaEntry(id: number, title: string, fabricExtract: strin
       VALUES (?, ?, ?, ?, ?)
     `).run('loa_entries', id, result.model, result.dimensions, blob);
 
-    console.log(`  ✓ Auto-embedded for semantic search (${result.dimensions}d)`);
+    log(`  ✓ Auto-embedded for semantic search (${result.dimensions}d)`);
   } catch (err) {
     // Non-fatal - LoA is saved, embedding is optional enhancement
-    console.log(`  ⚠ Embedding failed: ${err instanceof Error ? err.message : err}`);
+    log(`  ⚠ Embedding failed: ${err instanceof Error ? err.message : err}`);
   }
 }
 
 export async function runLoa(title: string, options: LoaOptions): Promise<void> {
   const project = options.project || detectProject();
+  const log = options.json ? () => {} : (msg: string) => console.log(msg);
+  const report = (written: boolean, id: number | null, count: number) => {
+    if (options.json) console.log(JSON.stringify({ written, id, project: project || null, message_count: count }));
+  };
 
   // Get messages since last LoA (with optional limit)
   const { messages, startId, endId } = getMessagesSinceLastLoa(options.limit);
 
   if (messages.length === 0) {
-    console.log('No new messages since last LoA entry.');
+    log('No new messages since last LoA entry.');
 
     const lastLoa = getLastLoaEntry();
     if (lastLoa) {
-      console.log(`\nLast LoA: #${lastLoa.id} "${lastLoa.title}" (${lastLoa.created_at})`);
+      log(`\nLast LoA: #${lastLoa.id} "${lastLoa.title}" (${lastLoa.created_at})`);
     }
+    report(false, null, 0);
     return;
   }
 
-  console.log(`Processing ${messages.length} messages through the fabric Extractor...`);
+  log(`Processing ${messages.length} messages through the fabric Extractor...`);
 
   // Format messages for Fabric
   const fabricInput = formatMessagesForExtraction(messages);
@@ -93,23 +99,24 @@ export async function runLoa(title: string, options: LoaOptions): Promise<void> 
     provenance: 'extracted'
   }, messages);
 
-  console.log(`\n✓ LoA #${id} captured: "${title}"`);
-  console.log(`  Messages: ${messages.length} (IDs ${startId}-${endId})`);
-  console.log(`  Project: ${project || 'N/A'}`);
+  log(`\n✓ LoA #${id} captured: "${title}"`);
+  log(`  Messages: ${messages.length} (IDs ${startId}-${endId})`);
+  log(`  Project: ${project || 'N/A'}`);
 
   // Auto-embed for semantic search (Phase 3)
-  await autoEmbedLoaEntry(id, title, fabricExtract);
+  await autoEmbedLoaEntry(id, title, fabricExtract, log);
 
   if (options.continues) {
     const parent = getLoaEntry(options.continues);
     if (parent) {
-      console.log(`  Continues: LoA #${options.continues} "${parent.title}"`);
+      log(`  Continues: LoA #${options.continues} "${parent.title}"`);
     }
   }
 
-  console.log(`\n--- Extract Preview ---`);
+  log(`\n--- Extract Preview ---`);
   const preview = fabricExtract.slice(0, 500);
-  console.log(preview + (fabricExtract.length > 500 ? '...' : ''));
+  log(preview + (fabricExtract.length > 500 ? '...' : ''));
+  report(true, id, messages.length);
 }
 
 export function runLoaQuote(loaId: number, json = false): void {
