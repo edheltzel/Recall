@@ -16,7 +16,7 @@ note in the 0.9.0 entry.
 - **TELOS interview**: the user-invoked `do-recall-telos` skill fills mission, goals, problems, strategies and challenges one question at a time, and later runs check in on what is stored. New `recall telos add` and `recall telos update` write without overwriting existing codes, and `recall telos list --json` returns every matching row. (#354)
 
 ### Changed
-- **TELOS import**: `recall telos import` now needs `--dir <path>` and only adds codes that are not already stored. It no longer reads PAI or LifeOS folders. (#354)
+- **TELOS import**: `recall telos import` now needs `--dir <path>` and only adds codes that are not already stored. Recall no longer finds PAI or LifeOS TELOS folders on its own; to migrate, pass one with `recall telos import --dir <path> --yes`. (#354)
 
 ### Removed
 - **`RecallTelosSync.ts`**: the TELOS auto-sync SessionStart hook is gone. Install and update remove only Recall's own registration; the script stays until uninstall so any alias you added keeps working. (#354, #253)
