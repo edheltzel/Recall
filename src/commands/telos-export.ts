@@ -19,7 +19,7 @@ type TelosNote = {
 };
 
 function safeCode(code: string): string {
-  const encoded = code.replace(/[^A-Za-z0-9-]/g, c => '_' + c.codePointAt(0)!.toString(16).padStart(2, '0'));
+  const encoded = code.replace(/[^A-Za-z0-9-]/g, c => '_' + c.codePointAt(0)!.toString(16).padStart(6, '0'));
   if (encoded.length <= 80) return encoded;
   return encoded.slice(0, 60) + '_h' + createHash('sha256').update(code).digest('hex').slice(0, 16);
 }

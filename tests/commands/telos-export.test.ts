@@ -39,7 +39,7 @@ describe('recall telos export', () => {
     const first = run('telos', 'export', '--dir', dir, '--json');
     expect(first.status).toBe(0);
     expect(JSON.parse(first.stdout).count).toBe(3);
-    expect(readdirSync(dir).sort()).toEqual(['recall-telos-G_2f1.md', 'recall-telos-G_5f1.md', 'recall-telos-M0.md']);
+    expect(readdirSync(dir).sort()).toEqual(['recall-telos-G_00002f1.md', 'recall-telos-G_00005f1.md', 'recall-telos-M0.md']);
     const note = readFileSync(join(dir, 'recall-telos-M0.md'), 'utf8');
     expect(note).toContain('tags: [recall, telos]');
     expect(note).toContain('# M0: Help agents remember');
@@ -67,6 +67,16 @@ describe('recall telos export', () => {
     expect(names).toHaveLength(2);
     for (const n of names) expect(n.length).toBeLessThan(120);
     for (const n of names) expect(n).toContain('_h');
+  });
+
+  test('codes with different characters never share an encoded name', () => {
+    const db = new Database(env.RECALL_DB_PATH!);
+    db.prepare("INSERT INTO telos (code, type, title, content) VALUES ('PLAN!0', 'goal', 'a', 'a')").run();
+    db.prepare("INSERT INTO telos (code, type, title, content) VALUES ('PLAN\u0210', 'goal', 'b', 'b')").run();
+    db.close();
+    const dir = join(temp, 'Encoded');
+    expect(run('telos', 'export', '--dir', dir).status).toBe(0);
+    expect(readdirSync(dir).filter(n => n.startsWith('recall-telos-PLAN'))).toHaveLength(2);
   });
 
   test('codes that differ only in case are refused instead of sharing a file', () => {
