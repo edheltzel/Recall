@@ -104,11 +104,35 @@ describe('recall learnings export', () => {
     const dir = join(temp, 'Learning');
     expect(run('--since', '24h', '--dir', relative(root, dir)).status).toBe(0);
     expect(db.prepare("SELECT value FROM settings WHERE key = 'learnings_output_dir'").get()).toEqual({ value: dir });
-    writeFileSync(join(dir, `recall-learning-${id}.md`), 'stale');
     db.prepare('UPDATE learnings SET solution = ? WHERE id = ?').run('Updated solution', id);
     expect(run('--since', '24h').status).toBe(0);
     expect(readdirSync(dir)).toEqual([`recall-learning-${id}.md`]);
     expect(readFileSync(join(dir, `recall-learning-${id}.md`), 'utf8')).toContain('Updated solution');
+  });
+
+  test('never replaces a note it did not write, including one from another Recall database', () => {
+    const id = seed(1);
+    const dir = join(temp, 'Learning');
+    mkdirSync(dir);
+    const note = join(dir, `recall-learning-${id}.md`);
+    writeFileSync(note, '# my own note');
+    const refused = run('--since', '24h', '--dir', dir);
+    expect(refused.status).not.toBe(0);
+    expect(refused.stderr).toContain('not written by this Recall database');
+    expect(readFileSync(note, 'utf8')).toBe('# my own note');
+
+    rmSync(note);
+    expect(run('--since', '24h').status).not.toBe(0);
+    expect(run('--since', '24h', '--dir', dir).status).toBe(0);
+    const ours = readFileSync(note, 'utf8');
+    const otherEnv = { ...env, RECALL_DB_PATH: join(temp, 'other.db') };
+    expect(spawnSync(process.execPath, [cli, 'init'], { cwd: root, env: otherEnv }).status).toBe(0);
+    const other = new Database(otherEnv.RECALL_DB_PATH!);
+    other.prepare("INSERT INTO learnings (created_at, problem) VALUES (?, 'Other db')").run(new Date().toISOString());
+    other.close();
+    const clash = spawnSync(process.execPath, [cli, 'learnings', 'export', '--since', '24h', '--dir', dir], { cwd: root, env: otherEnv, encoding: 'utf8' });
+    expect(clash.status).not.toBe(0);
+    expect(readFileSync(note, 'utf8')).toBe(ours);
   });
 
   test('dry-run lists paths but does not create notes or change the stored folder', () => {
