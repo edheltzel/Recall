@@ -11,20 +11,9 @@
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { spawnSync } from 'child_process';
-import {
-  chmodSync,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readlinkSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "fs";
 
 const REPO = process.cwd();
 const INSTALL_LIB = join(REPO, 'lib', 'install-lib.sh');
@@ -245,6 +234,59 @@ describe('Agent Skills install (lib/install-lib.sh)', () => {
     expect(existsSync(join(claudeDir, 'skills', 'do-recall-doctor', 'SKILL.md'))).toBe(true);
   });
 
+  test('Cursor receives every canonical skill verbatim, including the explicit-only TELOS interview', () => {
+    mkdirSync(join(tempRoot, '.cursor'));
+    const r = runDriver([
+      `export RECALL_REPO_DIR="${REPO}"`,
+      'recall_install_cursor_skills',
+      'recall_install_cursor_skills',
+    ]);
+    expect(r.status).toBe(0);
+    for (const name of readdirSync(join(REPO, 'agent-skills'))) {
+      const source = join(REPO, 'agent-skills', name, 'SKILL.md');
+      if (!existsSync(source)) continue;
+      const target = join(tempRoot, '.cursor', 'skills', name, 'SKILL.md');
+      expect(lstatSync(target).isSymbolicLink()).toBe(true);
+      expect(readlinkSync(target)).toBe(join(recallDir, 'shared', 'skills', name, 'SKILL.md'));
+      expect(readFileSync(target, 'utf-8')).toBe(readFileSync(source, 'utf-8'));
+    }
+    const telos = readFileSync(join(tempRoot, '.cursor', 'skills', 'do-recall-telos', 'SKILL.md'), 'utf-8');
+    expect(telos).toContain('disable-model-invocation: true');
+    expect(telos).toContain('recall telos add');
+    expect(existsSync(join(tempRoot, '.cursor', 'hooks.json'))).toBe(false);
+    expect(existsSync(join(tempRoot, '.cursor', 'plugins'))).toBe(false);
+  });
+
+  test('Cursor skills skip an absent ~/.cursor without creating it', () => {
+    const r = runDriver(['recall_install_cursor_skills']);
+    expect(r.status).toBe(0);
+    expect(existsSync(join(tempRoot, '.cursor'))).toBe(false);
+    expect(existsSync(recallDir)).toBe(false);
+  });
+
+  test('Cursor skill collisions preserve foreign files and symlinks in the collision backup', () => {
+    const skills = join(tempRoot, '.cursor', 'skills');
+    const doctorDir = join(skills, 'do-recall-doctor');
+    const statsDir = join(skills, 'do-recall-stats');
+    mkdirSync(doctorDir, { recursive: true });
+    mkdirSync(statsDir, { recursive: true });
+    writeFileSync(join(doctorDir, 'SKILL.md'), '# my doctor');
+    const foreign = join(tempRoot, 'foreign.md');
+    writeFileSync(foreign, '# my stats');
+    symlinkSync(foreign, join(statsDir, 'SKILL.md'));
+    const r = runDriver(['recall_install_cursor_skills']);
+    expect(r.status).toBe(0);
+    const backups = join(recallDir, 'backups');
+    const stamp = readdirSync(backups).find(name => name !== 'latest')!;
+    const saved = join(backups, stamp, 'collisions', '.cursor', 'skills');
+    expect(readFileSync(join(saved, 'do-recall-doctor', 'SKILL.md'), 'utf-8')).toBe('# my doctor');
+    expect(readlinkSync(join(saved, 'do-recall-stats', 'SKILL.md'))).toBe(foreign);
+    expect(readFileSync(foreign, 'utf-8')).toBe('# my stats');
+    for (const name of ['do-recall-doctor', 'do-recall-stats']) {
+      expect(readlinkSync(join(skills, name, 'SKILL.md'))).toBe(join(recallDir, 'shared', 'skills', name, 'SKILL.md'));
+    }
+  });
+
   test('recall_install_omp_platform symlinks into $OMP_CONFIG_DIR/skills', () => {
     const r = runDriver(['recall_install_omp_platform']);
     expect(r.status).toBe(0);
@@ -404,6 +446,34 @@ describe('Agent Skills uninstall (uninstall.sh)', () => {
 
   afterEach(() => {
     rmSync(tempRoot, { recursive: true, force: true });
+  });
+
+  test.each([false, true])('Cursor uninstall preserves foreign files and links (dry-run: %s)', (dryRun) => {
+    const skills = join(tempRoot, '.cursor', 'skills');
+    const telos = plantManagedSkill(skills, 'do-recall-telos');
+    writeFileSync(join(telos.dir, 'notes.md'), '# mine');
+    const doctor = plantManagedSkill(skills, 'do-recall-doctor');
+    for (const name of ['do-recall-stats', 'do-recall-search', 'user-skill']) {
+      mkdirSync(join(skills, name), { recursive: true });
+    }
+    writeFileSync(join(skills, 'do-recall-stats', 'SKILL.md'), '# foreign stats');
+    const foreign = join(tempRoot, 'foreign.md');
+    writeFileSync(foreign, '# foreign search');
+    symlinkSync(foreign, join(skills, 'do-recall-search', 'SKILL.md'));
+    writeFileSync(join(skills, 'user-skill', 'SKILL.md'), '# user skill');
+    const r = runUninstall(dryRun ? ['--dry-run'] : [], { HOME: tempRoot });
+    expect(r.status).toBe(0);
+    if (dryRun) {
+      expect(lstatSync(telos.skillMd).isSymbolicLink()).toBe(true);
+      expect(lstatSync(doctor.skillMd).isSymbolicLink()).toBe(true);
+    } else {
+      expect(() => lstatSync(telos.skillMd)).toThrow();
+      expect(existsSync(doctor.dir)).toBe(false);
+    }
+    expect(readFileSync(join(telos.dir, 'notes.md'), 'utf-8')).toBe('# mine');
+    expect(readFileSync(join(skills, 'do-recall-stats', 'SKILL.md'), 'utf-8')).toBe('# foreign stats');
+    expect(readlinkSync(join(skills, 'do-recall-search', 'SKILL.md'))).toBe(foreign);
+    expect(readFileSync(join(skills, 'user-skill', 'SKILL.md'), 'utf-8')).toBe('# user skill');
   });
 
   test('removes only Recall-owned skill directories, preserves foreign ones', () => {

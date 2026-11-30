@@ -226,6 +226,7 @@ do_install() {
   _step "Skills" "Installing agent skills"
   if [[ -d "$RECALL_REPO_DIR/agent-skills" ]]; then
     recall_install_claude_skills
+    recall_install_cursor_skills
     log_success "Installed Recall: agent skills to $CLAUDE_DIR/skills"
   else
     log_warn "Agent skills directory not found at $RECALL_REPO_DIR/agent-skills — skipping"

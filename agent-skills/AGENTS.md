@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Agent Skill definitions (one `SKILL.md` per skill directory, per the [agentskills.io](https://agentskills.io) standard) for the `do-recall-*` namespace — the canonical command source across skill hosts. The lifecycle installer symlinks canonicals into `~/.claude/skills/` and `~/.omp/agent/skills/`; Pi loads them through the root package's native `package.json#pi` manifest, while `scripts/build-codex-plugin.ts` and `scripts/build-claude-plugin.ts` generate the native plugin payloads.
+Agent Skill definitions (one `SKILL.md` per skill directory, per the [agentskills.io](https://agentskills.io) standard) for the `do-recall-*` namespace — the canonical command source across skill hosts. The lifecycle installer symlinks canonicals into `~/.claude/skills/`, `~/.omp/agent/skills/`, and `~/.cursor/skills/` when `~/.cursor` exists; Pi loads them through the root package's native `package.json#pi` manifest, while `scripts/build-codex-plugin.ts` and `scripts/build-claude-plugin.ts` generate the native plugin payloads.
 
 ## Ownership
 
@@ -13,7 +13,7 @@ Agent Skill definitions (one `SKILL.md` per skill directory, per the [agentskill
 ## Local Contracts
 
 - These are Markdown skill specs, not code; each maps to underlying `recall` CLI / MCP behavior — keep its body aligned with that command and with `docs/agent-skills.md`.
-- `do-recall-dump/SKILL.md` and `do-recall-telos/SKILL.md` carry `disable-model-invocation: true` — dumping a session and running the TELOS interview are always the user's call; do not remove that gate.
+- `do-recall-dump/SKILL.md` and `do-recall-telos/SKILL.md` carry `disable-model-invocation: true` — dumping a session and running the TELOS interview are always the user's call; do not remove that gate. Cursor supports the same field, so its installer links canonical files without adaptation.
 - Codex does not accept every canonical frontmatter key. Keep host adaptations in `scripts/build-codex-plugin.ts` and verify the generated `hosts/plugins/recall/skills/` behavior; never infer parity from matching bytes.
 - Claude's plugin payload is byte-verbatim. Regenerate it with `scripts/build-claude-plugin.ts`; never hand-edit `hosts/plugins/recall-claude/skills/`.
 - Pi reads the canonical files directly through `package.json#pi`; do not generate or copy a second Pi skill tree.

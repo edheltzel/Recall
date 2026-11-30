@@ -55,7 +55,7 @@ recall stats
 | **omp** | [omp Integration](docs/OMP_INTEGRATION.md#install-from-this-checkout) | Native `session_stop` capture; skills remain installer-owned and MCP stays separate. |
 | **Grok** | [Grok Integration](docs/GROK_INTEGRATION.md) | No working plugin hook surface in headless sessions; the installer owns the global hook. |
 | **Empryo** | [Empryo Integration](docs/EMPRYO_INTEGRATION.md) | Runs the Claude `Stop` hook for capture; skills only via installer links, not the Claude plugin; add the MCP server to `~/.empryo/config.json`. |
-| **Cursor** | [Installation](docs/installation.md#source-checkout) | Merge the repository's `templates/cursor/` snippets; there is no marketplace plugin. |
+| **Cursor** | [Installation](docs/installation.md#source-checkout) | Install/update links all [Agent Skills](docs/agent-skills.md#installation) into `~/.cursor/skills/` when `~/.cursor` exists; invoke `/do-recall-telos` manually. MCP/inject still use `templates/cursor/` snippets; no marketplace plugin. |
 
 Restart each attached agent so it loads the plugin, extension, or snippets.
 
@@ -299,7 +299,7 @@ Recall separates **MCP and skills**, **automatic capture**, and **automatic inje
 | [**omp**](docs/OMP_INTEGRATION.md) | Skills via installer; MCP separate | Native main-session `session_stop` | Not installed | Verified with omp 18.2.0; unreleased |
 | [**JCode**](docs/JCODE_INTEGRATION.md) | ✅ | ❌ Probe did not prove safe ordering/composition | ❌ Probe did not prove deterministic injection | MCP and skills only |
 | [**Empryo**](docs/EMPRYO_INTEGRATION.md) | Skills via installer links (not the Claude plugin); MCP manual | ✅ Claude Stop hook reads the Empryo session log | ❌ Not verified | Through the Claude install |
-| [**Cursor**](https://cursor.com) | ✅ snippets | ⚠ on-disk vscdb+jsonl catalog | ⚠ sessionStart `{ additional_context }` via `recall start` | **Beta** inject + catalog; no marketplace plugin |
+| [**Cursor**](https://cursor.com) | ✅ installer skills; MCP snippets | ⚠ on-disk vscdb+jsonl catalog | ⚠ sessionStart `{ additional_context }` via `recall start` | **Beta** inject + catalog; no marketplace plugin |
 | [**Gemini CLI**](https://github.com/google-gemini/gemini-cli) | ❌ | ❌ | ❌ | Coming soon |
 
 Cursor sessionStart uses unqualified `recall start --format cursor` (`templates/cursor/`). Cursor.app GUI PATH typically lacks `~/.bun/bin`, so the hook is a no-op until `recall` is on that app PATH. CLI Cursor or a shell where `recall` resolves is fine. Durable GUI PATH / `recall start --format cursor` accuracy is pending FM-321/327; do not invent a wrapper in the meantime.

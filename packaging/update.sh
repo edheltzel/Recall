@@ -389,6 +389,7 @@ step_refresh_runtime() {
   if [[ "$OMP_DETECTED" == "true" ]]; then
     recall_install_omp_platform
   fi
+  recall_install_cursor_skills
 }
 
 step_reregister_hooks() {

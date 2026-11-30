@@ -179,7 +179,7 @@ print_summary() {
   echo ""
   echo "Will REMOVE (Recall integration files; skill/command cleanup unlinks managed symlinks only and removes directories only when empty):"
   echo "  • Legacy ~/.claude/commands/Recall/ and lowercase ~/.claude/commands/recall/"
-  echo "  • Recall-owned skills in Claude, Pi, and omp skills directories"
+  echo "  • Recall-owned skills in Claude, Pi, omp, and Cursor skills directories"
   echo "  • ~/.claude/Recall_GUIDE.md"
   echo "  • Recall hook entries in ~/.claude/settings.json and ~/.claude.json"
   echo "  • Recall mcpServers entry in ~/.claude/settings.json and ~/.claude.json"
@@ -811,6 +811,7 @@ main() {
 
   log_info "Removing agent skills..."
   remove_skills_from "$CLAUDE_DIR/skills"
+  remove_skills_from "$HOME/.cursor/skills"
   echo ""
 
   log_info "Removing guide..."
