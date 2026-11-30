@@ -12,6 +12,8 @@ note in the 0.9.0 entry.
 
 ## [Unreleased]
 
+## [0.10.3] - 2026-11-30
+
 ### Added
 - **`recall browse`**: read-only terminal dashboard over memory, with a plain listing when stdout is not a TTY. `recent`, `show` and `stats` share its display helpers. (#349, #351)
 - **`recall-tui`**: optional Go dashboard in `hosts/tui` with LoA, Decisions, Learnings, Stats and Doctor tabs. It only calls the CLI. `--json` output on `loa list|show|quote|write`, `search`, `recent decisions|learnings`, `stats` and `doctor` is documented in [the TUI contract](docs/tui-contract.md). Not installed by `install.sh`. (#352, #353)
