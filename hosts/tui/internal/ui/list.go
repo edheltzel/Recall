@@ -306,6 +306,10 @@ func (m Model) updateKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case modeWriteConfirm:
 		switch key {
 		case "y", "enter":
+			if !m.confirmFits() {
+				m.mode = modeList
+				return m, nil
+			}
 			m.mode = modeWriting
 			m.status = ""
 			return m, m.write(strings.TrimSpace(m.title.Value()), m.project)
@@ -513,19 +517,35 @@ func (m Model) footer() string {
 	return m.th.bar.Render("tab switch  j/k move  enter open  / filter  p project  w write  q quit")
 }
 
-func (m Model) renderConfirm() string {
+const confirmTitleMax = 120
+
+func (m Model) confirmLines() []string {
 	filed := "the project detected from the current directory"
 	if m.project != "" {
 		filed = recall.Visible(m.project)
 	}
+	title := []rune(recall.Sanitize(strings.TrimSpace(m.title.Value())))
+	if len(title) > confirmTitleMax {
+		title = append(title[:confirmTitleMax-3], []rune("...")...)
+	}
 	wrap := lipgloss.NewStyle().Width(max(10, m.width))
-	var b strings.Builder
-	b.WriteString(m.th.title.Render(m.clip("Write Curated LoA")) + "\n\n")
-	b.WriteString(m.th.errText.Render(wrap.Render("Sends ALL messages since the last LoA, from every project, to fabric.")) + "\n\n")
-	b.WriteString(wrap.Render("Title: "+recall.Sanitize(strings.TrimSpace(m.title.Value()))) + "\n")
-	b.WriteString(wrap.Render("Filed under: "+filed) + "\n\n")
-	b.WriteString(m.th.bar.Render(wrap.Render("y/enter write   any other key cancels")))
-	return b.String()
+	return []string{
+		m.th.errText.Render(wrap.Render("Sends ALL messages since the last LoA, from every project, to fabric.")),
+		wrap.Render("Filed under: " + filed),
+		wrap.Render("Title: " + string(title)),
+		m.th.bar.Render(wrap.Render("y/enter write   any other key cancels")),
+	}
+}
+
+func (m Model) confirmFits() bool {
+	return lipgloss.Height(strings.Join(m.confirmLines(), "\n")) <= m.height
+}
+
+func (m Model) renderConfirm() string {
+	if !m.confirmFits() {
+		return lipgloss.NewStyle().Width(max(10, m.width)).Render("Terminal too small to show the write warning. Enlarge it, or press any key to cancel.")
+	}
+	return strings.Join(m.confirmLines(), "\n")
 }
 
 func (m Model) renderDetail() string {

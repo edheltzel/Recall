@@ -38,6 +38,16 @@ func TestClientSanitizesDecodedTextButNotIdentity(t *testing.T) {
 	}
 }
 
+func TestVisibleKeepsDistinctNamesDistinct(t *testing.T) {
+	cr, slash := Visible("te\ram"), Visible("te\\ram")
+	if cr == slash || strings.ContainsAny(cr, "\r\x1b") {
+		t.Fatalf("cr %q slash %q", cr, slash)
+	}
+	if Visible("plain") != "plain" {
+		t.Fatal("plain names must be shown as is")
+	}
+}
+
 func TestClientSanitizesStderr(t *testing.T) {
 	c := fake(t, `printf 'bad \033]52;c;eA==\007thing\r\n' >&2; exit 1`)
 	_, err := c.Quote(context.Background(), 1)

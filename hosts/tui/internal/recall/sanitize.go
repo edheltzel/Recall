@@ -33,7 +33,7 @@ func Sanitize(s string) string {
 }
 
 func Visible(s string) string {
-	if !needsSanitize(s) {
+	if !needsSanitize(s) && !strings.ContainsRune(s, '\\') {
 		return s
 	}
 	q := strconv.QuoteToASCII(s)

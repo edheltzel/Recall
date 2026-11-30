@@ -153,6 +153,34 @@ func TestWriteConfirmNamesEveryProject(t *testing.T) {
 	}
 }
 
+func TestTinyTerminalNeverWritesWithoutTheWarning(t *testing.T) {
+	m := loaded()
+	m = press(m, "p")
+	m = press(m, "w")
+	for _, r := range strings.Repeat("long title ", 100) {
+		m = press(m, string(r))
+	}
+	m = press(m, "enter")
+	for _, size := range [][2]int{{40, 3}, {40, 24}} {
+		next, _ := m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		mm := next.(Model)
+		view := mm.render()
+		if lines := strings.Count(view, "\n") + 1; lines > size[1] {
+			t.Fatalf("%dx%d: %d lines overflow", size[0], size[1], lines)
+		}
+		flat := strings.Join(strings.Fields(recall.Sanitize(view)), " ")
+		shown := strings.Contains(flat, "from every project, to fabric") && strings.Contains(flat, "Filed under: a") && strings.Contains(flat, "y/enter write")
+		out, cmd := mm.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
+		wrote := out.(Model).mode == modeWriting && cmd != nil
+		if wrote != shown {
+			t.Fatalf("%dx%d: wrote=%v but warning shown=%v:\n%s", size[0], size[1], wrote, shown, flat)
+		}
+		if size[1] == 24 && !wrote {
+			t.Fatalf("40x24 should fit the warning with a capped title:\n%s", flat)
+		}
+	}
+}
+
 func TestWriteReportsItsOwnOutcome(t *testing.T) {
 	m := loaded()
 	next, cmd := m.Update(writeDoneMsg{res: recall.WriteResult{Written: false}})
