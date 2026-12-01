@@ -277,6 +277,7 @@ export default function (pi) {
     'skill:do-recall-scout',
     'skill:do-recall-search',
     'skill:do-recall-stats',
+    'skill:do-recall-telos',
     'skill:do-recall-update',
   ];
   const doRecallSkills = skillNames.filter((name: string) => name.startsWith('skill:do-recall-'));

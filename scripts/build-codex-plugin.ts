@@ -12,6 +12,11 @@ export const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const sourceRoot = join(repoRoot, 'agent-skills');
 const defaultOutputRoot = join(repoRoot, 'hosts', 'plugins', 'recall', 'skills');
 
+const explicitOnly: Record<string, { title: string; description: string }> = {
+  'do-recall-dump': { title: 'Recall Dump', description: 'Explicitly save visible conversation messages' },
+  'do-recall-telos': { title: 'Recall Telos', description: 'Interview to fill or check in on your TELOS' },
+};
+
 export const routes: Record<string, string> = {
   'do-recall-add': 'Prefer the `memory_add` MCP tool. Use the CLI examples below only when the MCP server is unavailable.',
   'do-recall-doctor': 'This remains a local CLI diagnostic. Run `recall doctor`; the Codex plugin does not rewrite Codex-owned configuration.',
@@ -22,6 +27,7 @@ export const routes: Record<string, string> = {
   'do-recall-scout': 'Use the plugin MCP tools `memory_search`, `memory_hybrid_search`, and `context_for_agent` for the memory-first steps; keep the workflow sensitive-data boundary intact.',
   'do-recall-search': 'Prefer `memory_search`; use `memory_hybrid_search` for natural-language semantic retrieval. The CLI remains an explicit fallback.',
   'do-recall-stats': 'Prefer the `memory_stats` MCP tool. The CLI is an explicit fallback.',
+  'do-recall-telos': 'This is CLI-backed. Read with `recall telos list --json` and write only with `recall telos add` and `recall telos update` after the user confirms each entry.',
   'do-recall-update': 'This remains check-only and CLI-backed. Never apply an update from an attached Codex session.',
 };
 
@@ -53,12 +59,13 @@ export function generateCodexPluginSkills(outputRoot: string = defaultOutputRoot
     const outputDir = join(outputRoot, name);
     mkdirSync(outputDir, { recursive: true });
     writeFileSync(join(outputDir, 'SKILL.md'), addCodexRouting(source, route));
-    if (name === 'do-recall-dump') {
+    const explicit = explicitOnly[name];
+    if (explicit) {
       const metadataDir = join(outputDir, 'agents');
       mkdirSync(metadataDir, { recursive: true });
       writeFileSync(
         join(metadataDir, 'openai.yaml'),
-        'interface:\n  display_name: "Recall Dump"\n  short_description: "Explicitly save visible conversation messages"\npolicy:\n  allow_implicit_invocation: false\n',
+        `interface:\n  display_name: "${explicit.title}"\n  short_description: "${explicit.description}"\npolicy:\n  allow_implicit_invocation: false\n`,
       );
     }
   }
