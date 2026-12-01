@@ -54,6 +54,7 @@ import {
   DEFAULT_IMPORTANCE_THRESHOLD,
 } from './lib/aging.js';
 import { closeDb } from './db/connection.js';
+import { runLearningsExport } from "./commands/learnings-export.js";
 
 const program = new Command();
 
@@ -73,6 +74,23 @@ program
   });
 
 // recall add breadcrumb
+program
+  .command('learnings')
+  .description('Export recent learnings as Markdown notes')
+  .command('export')
+  .description('Write a recent window of learnings to your chosen folder')
+  .requiredOption('--since <window>', 'Recent window: 24h, 48h, 72h, 1w, Nd, or Nh')
+  .option('--dir <folder>', 'Choose and remember the exact output folder')
+  .option('--dry-run', 'Preview without writing notes or storing the folder')
+  .option('--json', 'Print a JSON export summary')
+  .action((options) => {
+    try {
+      runLearningsExport(options);
+    } finally {
+      closeDb();
+    }
+  });
+
 const addCmd = program
   .command('add')
   .description('Add a memory record');

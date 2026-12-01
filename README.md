@@ -14,6 +14,7 @@ Recall gives your coding agent a memory that survives between sessions.
 - **Nothing to remember to do.** Supported hosts capture sessions automatically.
 - **One local file.** Everything lives in a SQLite database on your machine; search needs no API key.
 - **Shared across agents.** Every connected agent reads and writes the same memory.
+- **Recent learnings in Obsidian.** [`/do-recall-obsidian`](docs/agent-skills.md#do-recall-obsidian) exports tagged Markdown notes into your chosen folder, only when asked.
 
 **Works with:** [Claude Code](https://claude.com/claude-code), [Codex](docs/CODEX_INTEGRATION.md), [Pi](https://pi.dev/), [OpenCode](https://opencode.ai/), [omp](docs/OMP_INTEGRATION.md), [Grok](docs/GROK_INTEGRATION.md), [Cursor](https://cursor.com), [JCode](docs/JCODE_INTEGRATION.md), [Empryo](docs/EMPRYO_INTEGRATION.md). Capability per host: [Roadmap](#roadmap).
 

@@ -7,20 +7,24 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
+const explicitOnly: Record<string, { displayName: string; description: string }> = {
+  'do-recall-dump': { displayName: 'Recall Dump', description: 'Explicitly save visible conversation messages' },
+  'do-recall-telos': { displayName: 'Recall Telos', description: 'Interview to fill or check in on your TELOS' },
+  'do-recall-obsidian': { displayName: 'Recall Obsidian', description: 'Explicitly export recent learnings to your chosen folder' },
+};
+
+
 
 export const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const sourceRoot = join(repoRoot, 'agent-skills');
 const defaultOutputRoot = join(repoRoot, 'hosts', 'plugins', 'recall', 'skills');
 
-const explicitOnly: Record<string, { title: string; description: string }> = {
-  'do-recall-dump': { title: 'Recall Dump', description: 'Explicitly save visible conversation messages' },
-  'do-recall-telos': { title: 'Recall Telos', description: 'Interview to fill or check in on your TELOS' },
-};
 
 export const routes: Record<string, string> = {
   'do-recall-add': 'Prefer the `memory_add` MCP tool. Use the CLI examples below only when the MCP server is unavailable.',
   'do-recall-doctor': 'This remains a local CLI diagnostic. Run `recall doctor`; the Codex plugin does not rewrite Codex-owned configuration.',
   'do-recall-dump': 'Codex lifecycle hooks capture supported transcripts automatically. Use `memory_dump` only for an explicit supplemental snapshot of visible messages.',
+  'do-recall-obsidian': 'Explicit user invocation only. Run recall learnings export after asking for the recent window and, on first run, the exact output folder. Never export automatically.',
   'do-recall-loa': 'Prefer `loa_show` for a known entry and `memory_recall` to browse recent entries. Use CLI-only quote/list variants when needed.',
   'do-recall-promote': 'This opens a pull request on GAP and nothing else. Run `recall promote --json`, edit only GAP global/AGENTS.md in a worktree branch, and never write main or run `gap sync`.',
   'do-recall-recent': 'Prefer `memory_recall` for recent cross-table context. Use the CLI when an exact table-specific recent listing is required.',
@@ -65,7 +69,7 @@ export function generateCodexPluginSkills(outputRoot: string = defaultOutputRoot
       mkdirSync(metadataDir, { recursive: true });
       writeFileSync(
         join(metadataDir, 'openai.yaml'),
-        `interface:\n  display_name: "${explicit.title}"\n  short_description: "${explicit.description}"\npolicy:\n  allow_implicit_invocation: false\n`,
+        `interface:\n  display_name: ${JSON.stringify(explicit.displayName)}\n  short_description: ${JSON.stringify(explicit.description)}\npolicy:\n  allow_implicit_invocation: false\n`,
       );
     }
   }

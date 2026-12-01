@@ -9,7 +9,7 @@ Native host plugin bundles distributed directly from the Recall repository. One 
 ## Ownership
 
 - `recall/` — Codex native plugin manifest, MCP registration, lifecycle hooks, and generated `do-recall-*` skill adapters
-- `recall-claude/` — Claude Code native plugin manifest, MCP registration, and the nine `do-recall-*` skills
+- `recall-claude/` - Claude Code native plugin manifest, MCP registration, and generated `do-recall-*` skills, including explicit-only Obsidian export
 
 The repository-level marketplace manifests are owned with their bundles even though they live outside this subtree: `.agents/plugins/marketplace.json` (Codex) and `.claude-plugin/marketplace.json` (Claude).
 

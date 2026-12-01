@@ -57,7 +57,7 @@ describe('Codex native plugin package', () => {
   test('checked-in Codex skill adapters exactly match generated output', () => {
     tempDir = mkdtempSync(join(tmpdir(), 'recall-codex-skills-'));
     const names = generateCodexPluginSkills(tempDir);
-    expect(names).toHaveLength(11);
+    expect(names).toHaveLength(12);
     for (const name of names) {
       const expected = readFileSync(join(tempDir, name, 'SKILL.md'), 'utf-8');
       const actual = readFileSync(
@@ -67,14 +67,15 @@ describe('Codex native plugin package', () => {
       expect(actual).toBe(expected);
       expect(actual).toContain('equivalent behavior is not assumed across hosts');
     }
-    for (const name of ['do-recall-dump', 'do-recall-telos']) {
-      expect(
-        readFileSync(join(repoRoot, 'hosts/plugins/recall/skills', name, 'agents/openai.yaml'), 'utf-8')
-      ).toContain('allow_implicit_invocation: false');
-      expect(
-        readFileSync(join(repoRoot, 'hosts/plugins/recall/skills', name, 'SKILL.md'), 'utf-8')
-      ).not.toContain('disable-model-invocation');
+    for (const name of ['do-recall-dump', 'do-recall-obsidian', 'do-recall-telos']) {
+      expect(readFileSync(join(repoRoot, 'hosts/plugins/recall/skills', name, 'agents/openai.yaml'), 'utf-8'))
+        .toContain('allow_implicit_invocation: false');
+      expect(readFileSync(join(repoRoot, 'hosts/plugins/recall/skills', name, 'SKILL.md'), 'utf-8'))
+        .not.toContain('disable-model-invocation');
     }
+    expect(
+      readFileSync(join(repoRoot, 'hosts/plugins/recall/skills/do-recall-dump/SKILL.md'), 'utf-8')
+    ).not.toContain('disable-model-invocation');
   });
 });
 

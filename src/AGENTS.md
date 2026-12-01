@@ -41,6 +41,8 @@ Not owned here: lifecycle hooks (`hooks/` — standalone, must NOT import from `
 - Explicit add paths (`recall add` CLI + `memory_add` MCP) redact secrets at the choke point: `addDecision`/`addLearning`/`addBreadcrumb` in `lib/memory.ts` `scrub()` every free-text field before insert and report redacted kinds via the optional `redactionsOut` arg. A new explicit write path must route through these — never INSERT user free-text directly.
 - `recall repair --execute` may delete derived orphan embeddings and synchronize the vector index; repairable cleanup check failures remain retryable non-success results, while source-record and lineage invariant findings remain report-only. Route embedding cleanup through `lib/embedding-store.ts` so canonical rows and vector readiness change transactionally.
 
+- `recall learnings export` is manual-only and requires a recent `--since` window. Shared output-folder helpers live in `lib/output-dir.ts` (`getLearningsOutputDir`, `setLearningsOutputDir`); the database `settings.learnings_output_dir` value is the exact absolute folder, never a config.json field or a Recall child directory.
+
 ## Work Guidance
 
 - Add a CLI subcommand: create `commands/<name>.ts`, then wire it into `index.ts`.

@@ -1,3 +1,10 @@
+export const SETTINGS_SCHEMA = `
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY NOT NULL,
+  value TEXT NOT NULL
+);
+`;
+
 // Database schema for RECALL
 // Version tracking uses PRAGMA user_version (see migrations.ts)
 
@@ -176,6 +183,7 @@ WHERE status = 'active' AND EXISTS (
 `;
 
 export const CREATE_TABLES = `
+${SETTINGS_SCHEMA}
 -- Sessions table: tracks coding agent sessions (Claude Code, OpenCode, etc.)
 CREATE TABLE IF NOT EXISTS sessions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
