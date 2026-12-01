@@ -13,7 +13,6 @@ Standalone scripts that hosts run across a session lifecycle, plus cron jobs tha
 - `RecallPreCompact.ts` — PreCompact hook (flush in-flight messages before compaction)
 - `RecallInSession.ts` — PostToolUse + UserPromptSubmit hook. Two independent, default-OFF features on the same fire: the mid-session learning loop (#51, `RECALL_INSESSION_ENABLED=1`) and correction capture (#52, `RECALL_CORRECTIONS_ENABLED=1`). The fast-path proceeds if EITHER flag is on.
 - `RecallBatchExtract.ts` — cron (batch-extract sessions missed during crashes)
-- `RecallTelosSync.ts` — cron (sync Telos goals/projects into memory)
 - `extract_prompt.md` — extraction prompt template (copied to `~/.claude/MEMORY/`)
 - `grok/RecallLifecycle.json` — installer-owned global Grok capture events. `grok/capture.ts` runs `grok export` and calls `recall capture`. No SessionStart injection.
 - `lib/` — shared host-neutral hook helpers; `lib/hosts/` owns native lifecycle payloads, paths, commands, authentication, and extraction providers

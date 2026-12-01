@@ -2,7 +2,7 @@
 
 [Back to README](../README.md)
 
-Recall ships its command surface as [Agent Skills](https://agentskills.io) — one canonical `SKILL.md` per skill under `agent-skills/`. Claude Code and omp receive per-file links in their skill homes; Pi discovers the canonicals directly through Recall's native package manifest. Codex receives generated native adapters in `hosts/plugins/recall/skills/`; Grok and JCode can load the same canonical skill bodies through their host setup. Byte-identical skill text is not treated as behavioral equivalence across hosts. In Claude Code, invoke skills as `/do-recall-<name>`; the model can also trigger most of them itself when the conversation calls for it.
+Recall ships its command surface as [Agent Skills](https://agentskills.io) — one canonical `SKILL.md` per skill under `agent-skills/`. Claude Code, omp, and Cursor receive per-file links in their skill homes; Pi discovers the canonicals directly through Recall's native package manifest. Codex receives generated native adapters in `hosts/plugins/recall/skills/`; Grok and JCode can load the same canonical skill bodies through their host setup. Byte-identical skill text is not treated as behavioral equivalence across hosts. In Claude Code, invoke skills as `/do-recall-<name>`; the model can also trigger most of them itself when the conversation calls for it.
 
 > **Migrating from `/Recall:*` slash commands?** The old namespaced slash commands were retired in favor of these skills (issue #228) — same bodies, one namespace across all hosts. `install.sh` / `update.sh` remove the stale `~/.claude/commands/Recall/` symlinks automatically. See [Upgrading](upgrading.md).
 
@@ -20,7 +20,17 @@ What it does:
 2. Creates a Curated LoA entry via the fabric Extractor (or a basic summary with `--skip-fabric`)
 3. Makes everything immediately searchable
 
-This skill is user-invoked only — dumping a session is always your call, never the model's. Claude uses `disable-model-invocation: true`; the generated Codex adapter uses `agents/openai.yaml` with `allow_implicit_invocation: false`.
+This skill is user-invoked only - dumping a session is always your call, never the model's. Claude and Cursor use `disable-model-invocation: true`; the generated Codex adapter uses `agents/openai.yaml` with `allow_implicit_invocation: false`.
+
+### do-recall-obsidian
+
+Export recent learnings as Markdown notes into the exact Obsidian folder you choose.
+
+**Usage:** `/do-recall-obsidian`
+
+Asks for a recent window (24h, 48h, 72h, or last week) and the destination on first run, then runs [`recall learnings export`](cli-reference.md#export-learnings-to-obsidian). Later runs reuse the folder stored in SQLite; you can choose another folder. Every note has the `recall` tag, with stable filenames for reruns. There is no full-history mode or automatic export.
+
+User-invoked only: Claude uses `disable-model-invocation: true`; Codex uses `allow_implicit_invocation: false`. In Cursor, copy or link `agent-skills/do-recall-obsidian/` into `~/.cursor/skills/` ([Cursor skill directories](https://cursor.com/docs/skills#skill-directories)); no marketplace plugin is needed.
 
 ### do-recall-obsidian
 
@@ -112,9 +122,15 @@ Browse and view Library of Alexandria entries.
 
 **Usage:** `/do-recall-loa`
 
+### do-recall-telos
+
+Interview the user one question at a time to fill their TELOS (mission, goals, problems, strategies, challenges), or check in on existing entries (still right, outdated, skip). Writes only through `recall telos add` and `recall telos update`, which scrub known secret formats like every explicit write. User-invoked only: Claude and Cursor use `disable-model-invocation: true`; the Codex adapter sets `allow_implicit_invocation: false`.
+
+**Usage:** `/do-recall-telos` or `/do-recall-telos goals` in Claude Code, Codex, and Cursor; `/skill:do-recall-telos` in Pi and omp.
+
 ## Installation
 
-Skill names use the canonical `do-recall-*` namespace. Claude and Codex load them from their native plugins; Pi loads them from the native package; omp loads them from `~/.omp/agent/skills/do-recall-*`. Installer per-file links remain for hosts without a plugin attach. Canonicals live under `~/.agents/Recall/shared/skills/<name>/`. Source files are in `agent-skills/` in the Recall repository.
+Skill names use the canonical `do-recall-*` namespace. Claude and Codex load them from their native plugins; Pi loads them from the native package; omp loads them from `~/.omp/agent/skills/do-recall-*`. When `~/.cursor` exists, install and update link every canonical skill into `~/.cursor/skills/<name>/SKILL.md` using the same collision-backup rule. Uninstall removes only Recall-managed links and preserves foreign files. Cursor's [Agent Skills documentation](https://cursor.com/docs/skills) defines that user skill home and the `disable-model-invocation` gate, so no adaptation, marketplace plugin, or SessionStart hook is needed. Invoke `/do-recall-telos` in Cursor Agent chat; it wraps the same CLI and cannot be automatically invoked by the model. Installer per-file links remain for hosts without a plugin attach. Canonicals live under `~/.agents/Recall/shared/skills/<name>/`. Source files are in `agent-skills/` in the Recall repository.
 
 The Codex plugin adapters are generated with `bun run build:codex-plugin` and packaged with the native plugin bundle documented in [Codex Integration](CODEX_INTEGRATION.md). Claude copies are generated with `bun run build:claude-plugin`; see [Claude Integration](CLAUDE_INTEGRATION.md).
 

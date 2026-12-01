@@ -547,7 +547,7 @@ export function buildSymlinkProbes(
 
   // Hooks — managed by install-lib.sh as per-file symlinks. Use the new
   // Phase 2 names (RecallExtract.ts etc.) since fresh installs ship those.
-  const hooks = ['RecallExtract', 'RecallStart', 'RecallPreCompact', 'RecallBatchExtract', 'RecallTelosSync', 'RecallClearExtract'];
+  const hooks = ['RecallExtract', 'RecallStart', 'RecallPreCompact', 'RecallBatchExtract', 'RecallClearExtract'];
   for (const h of hooks) {
     probes.push({
       label: `hook: ${h}.ts`,

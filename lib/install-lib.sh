@@ -1482,6 +1482,10 @@ _recall_link_skills_to() {
   for skill_dir in "$RECALL_SHARED_SKILLS_DIR"/*/; do
     [[ -d "$skill_dir" ]] || continue
     skill_name="$(basename "$skill_dir")"
+    if [[ -L "$target_root/$skill_name" ]]; then
+      log_warn "Skipped $target_root/$skill_name: it is a symlink you manage, so Recall leaves it alone"
+      continue
+    fi
     for f in "$skill_dir"*; do
       [[ -f "$f" ]] || continue
       base="$(basename "$f")"
@@ -1812,6 +1816,12 @@ recall_install_omp_platform() {
   _recall_link_skills_to "$OMP_CONFIG_DIR/skills"
 }
 
+recall_install_cursor_skills() {
+  [[ -d "$HOME/.cursor" ]] || return 0
+  _recall_copy_skill_files
+  _recall_link_skills_to "$HOME/.cursor/skills"
+}
+
 # ── Post-install symlink verification ────────────────────────────────────────
 #
 # After install completes, walk every symlink the installer was supposed to
@@ -1851,7 +1861,7 @@ recall_verify_install() {
 
   # Hooks
   local hook
-  for hook in RecallExtract RecallStart RecallPreCompact RecallInSession RecallBatchExtract RecallTelosSync RecallClearExtract; do
+  for hook in RecallExtract RecallStart RecallPreCompact RecallInSession RecallBatchExtract RecallClearExtract; do
     local canonical="$RECALL_SHARED_HOOKS_DIR/$hook.ts"
     [[ ! -f "$canonical" ]] && continue
     _check_symlink "$CLAUDE_DIR/hooks/$hook.ts" "$canonical"
@@ -1889,6 +1899,7 @@ recall_verify_install() {
       for skill_dir in "$RECALL_SHARED_SKILLS_DIR"/*/; do
         [[ -d "$skill_dir" ]] || continue
         skill_name="$(basename "$skill_dir")"
+        [[ -L "$CLAUDE_DIR/skills/$skill_name" ]] && continue
         for skillfile in "$skill_dir"*; do
           [[ -f "$skillfile" ]] || continue
           base="$(basename "$skillfile")"
@@ -2193,7 +2204,7 @@ _recall_copy_hook_files() {
   mkdir -p "$hooks_dir"
 
   local hook
-  for hook in RecallExtract RecallBatchExtract RecallTelosSync RecallStart RecallPreCompact RecallInSession RecallClearExtract; do
+  for hook in RecallExtract RecallBatchExtract RecallStart RecallPreCompact RecallInSession RecallClearExtract; do
     if [[ -f "$src_dir/$hook.ts" ]]; then
       recall_copy_canonical "$src_dir/$hook.ts" "$RECALL_SHARED_HOOKS_DIR/$hook.ts"
       recall_link "$hooks_dir/$hook.ts" "$RECALL_SHARED_HOOKS_DIR/$hook.ts"
@@ -2316,14 +2327,11 @@ recall_register_all_hooks() {
   local bun_path
   bun_path="$(which bun 2>/dev/null || echo "$HOME/.bun/bin/bun")"
 
+  recall_retire_hooks || return
+
   if [[ -f "$hooks_dir/RecallExtract.ts" ]]; then
     recall_register_hook "Stop" "RecallExtract" \
       "$bun_path run $hooks_dir/RecallExtract.ts" || return
-  fi
-
-  if [[ -f "$hooks_dir/RecallTelosSync.ts" ]]; then
-    recall_register_hook "SessionStart" "RecallTelosSync" \
-      "$bun_path run $hooks_dir/RecallTelosSync.ts" 10000 || return
   fi
 
   if [[ -f "$hooks_dir/RecallStart.ts" ]]; then
@@ -2350,6 +2358,54 @@ recall_register_all_hooks() {
     recall_register_hook "SessionStart" "RecallClearExtract" \
       "$bun_path run $hooks_dir/RecallClearExtract.ts" "" "clear" || return
   fi
+}
+
+RECALL_RETIRED_HOOKS=(RecallTelosSync)
+
+# Unregister hooks Recall no longer ships. Only the exact registration Recall
+# wrote is removed; the script files stay because a user command may still run them.
+recall_retire_hooks() {
+  local settings_file="$CLAUDE_DIR/settings.json"
+  [[ -f "$settings_file" ]] || return 0
+  if SETTINGS_FILE="$settings_file" HOOKS_DIR="$CLAUDE_DIR/hooks" CANON_DIR="$RECALL_SHARED_HOOKS_DIR" RETIRED="${RECALL_RETIRED_HOOKS[*]}" JSONC_LIB="$_RECALL_JSONC_LIB" bun -e '
+    const { readJsoncObject, validateClaudeConfigShape, writeJsonAtomic } = await import(process.env.JSONC_LIB);
+    const { dirname, resolve } = await import("node:path");
+    const { lstatSync, readlinkSync } = await import("node:fs");
+    const file = process.env.SETTINGS_FILE;
+    const cfg = readJsoncObject(file, true);
+    validateClaudeConfigShape(cfg);
+    const tidy = p => p.replace(/\/(\.\/)+/g, "/").replace(/\/{2,}/g, "/");
+    const owned = n => {
+      const path = process.env.HOOKS_DIR + "/" + n + ".ts";
+      try {
+        const st = lstatSync(path);
+        return st.isSymbolicLink() && resolve(dirname(path), readlinkSync(path)) === resolve(process.env.CANON_DIR, n + ".ts");
+      } catch { return true; }
+    };
+    const paths = new Set(process.env.RETIRED.split(" ").filter(Boolean).filter(owned).map(n => tidy(process.env.HOOKS_DIR + "/" + n + ".ts")));
+    const retired = h => {
+      if (!h || typeof h.command !== "string") return false;
+      const parts = h.command.trim().split(/\s+/);
+      return parts.length === 3 && parts[1] === "run" && /(^|\/)bun$/.test(parts[0]) && paths.has(tidy(parts[2]));
+    };
+    let changed = false;
+    for (const event of Object.keys(cfg.hooks || {})) {
+      const kept = [];
+      for (const entry of cfg.hooks[event]) {
+        const inner = (entry && entry.hooks) || [];
+        const left = inner.filter(h => !retired(h));
+        if (left.length === inner.length) { kept.push(entry); continue; }
+        changed = true;
+        if (left.length > 0) kept.push({ ...entry, hooks: left });
+      }
+      if (kept.length > 0) cfg.hooks[event] = kept; else delete cfg.hooks[event];
+    }
+    if (changed) writeJsonAtomic(file, cfg);
+  '; then
+    return 0
+  fi
+  log_error "Failed to remove retired hooks from $settings_file (existing config is invalid - left unchanged)"
+  return 1
 }
 
 # Back-compat wrapper: preserves the `configure_hooks` entry point that older
