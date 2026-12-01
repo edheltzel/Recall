@@ -8,12 +8,12 @@ Agent Skill definitions (one `SKILL.md` per skill directory, per the [agentskill
 
 ## Ownership
 
-`do-recall-add`, `do-recall-doctor`, `do-recall-dump`, `do-recall-loa`, `do-recall-obsidian`, `do-recall-promote`, `do-recall-recent`, `do-recall-scout`, `do-recall-search`, `do-recall-stats`, `do-recall-update` - each a directory containing `SKILL.md`.
+`do-recall-add`, `do-recall-doctor`, `do-recall-dump`, `do-recall-loa`, `do-recall-obsidian`, `do-recall-promote`, `do-recall-recent`, `do-recall-scout`, `do-recall-search`, `do-recall-stats`, `do-recall-telos`, `do-recall-update` - each a directory containing `SKILL.md`.
 
 ## Local Contracts
 
 - These are Markdown skill specs, not code; each maps to underlying `recall` CLI / MCP behavior — keep its body aligned with that command and with `docs/agent-skills.md`.
-- `do-recall-dump/SKILL.md` carries `disable-model-invocation: true` — dumping a session is always the user's call; do not remove that gate.
+- `do-recall-dump/SKILL.md` and `do-recall-telos/SKILL.md` carry `disable-model-invocation: true` — dumping a session and running the TELOS interview are always the user's call; do not remove that gate.
 - Codex does not accept every canonical frontmatter key. Keep host adaptations in `scripts/build-codex-plugin.ts` and verify the generated `hosts/plugins/recall/skills/` behavior; never infer parity from matching bytes.
 - Claude's plugin payload is byte-verbatim. Regenerate it with `scripts/build-claude-plugin.ts`; never hand-edit `hosts/plugins/recall-claude/skills/`.
 - Pi reads the canonical files directly through `package.json#pi`; do not generate or copy a second Pi skill tree.

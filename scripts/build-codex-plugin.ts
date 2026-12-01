@@ -9,6 +9,7 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 const explicitOnly: Record<string, { displayName: string; description: string }> = {
   'do-recall-dump': { displayName: 'Recall Dump', description: 'Explicitly save visible conversation messages' },
+  'do-recall-telos': { displayName: 'Recall Telos', description: 'Interview to fill or check in on your TELOS' },
   'do-recall-obsidian': { displayName: 'Recall Obsidian', description: 'Explicitly export recent learnings to your chosen folder' },
 };
 
@@ -17,6 +18,7 @@ const explicitOnly: Record<string, { displayName: string; description: string }>
 export const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const sourceRoot = join(repoRoot, 'agent-skills');
 const defaultOutputRoot = join(repoRoot, 'hosts', 'plugins', 'recall', 'skills');
+
 
 export const routes: Record<string, string> = {
   'do-recall-add': 'Prefer the `memory_add` MCP tool. Use the CLI examples below only when the MCP server is unavailable.',
@@ -29,6 +31,7 @@ export const routes: Record<string, string> = {
   'do-recall-scout': 'Use the plugin MCP tools `memory_search`, `memory_hybrid_search`, and `context_for_agent` for the memory-first steps; keep the workflow sensitive-data boundary intact.',
   'do-recall-search': 'Prefer `memory_search`; use `memory_hybrid_search` for natural-language semantic retrieval. The CLI remains an explicit fallback.',
   'do-recall-stats': 'Prefer the `memory_stats` MCP tool. The CLI is an explicit fallback.',
+  'do-recall-telos': 'This is CLI-backed. Read with `recall telos list --json` and write only with `recall telos add` and `recall telos update` after the user confirms each entry.',
   'do-recall-update': 'This remains check-only and CLI-backed. Never apply an update from an attached Codex session.',
 };
 

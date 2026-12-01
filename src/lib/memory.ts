@@ -27,7 +27,7 @@ export { LIFECYCLE_SEARCH_RETRYABLE } from './lifecycle-search.js';
 // left untouched. Distinct redacted kinds are returned so the caller can
 // surface them to the user. Mirrors the session-extract precedent in
 // hooks/lib/extract-core.ts.
-function scrubFreeText<T extends object>(
+export function scrubFreeText<T extends object>(
   record: T,
   fields: readonly (keyof T)[],
 ): { record: T; redactions: string[] } {
