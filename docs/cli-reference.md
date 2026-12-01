@@ -29,6 +29,7 @@ recall learnings export --since 24h --dir "/path/to/any-vault/Learning"
 recall learnings export --since 48h
 recall learnings export --since 72h --dry-run --json
 recall learnings export --since 1w --dir "/path/to/another-folder"
+recall telos export                     # Every TELOS entry as recall-telos-<code>.md in the same folder
 ```
 
 Explicitly exports only `learnings` created within the requested window through the current time. `--since` is required: `24h`, `48h`, `72h`, `1w` (last week), or any positive integer followed by `d`, `h`, or `w`. There is no full-history mode, schedule, or session-end export. The separate `recall export` command remains the disaster-recovery export.

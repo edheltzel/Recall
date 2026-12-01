@@ -55,6 +55,7 @@ import {
 } from './lib/aging.js';
 import { closeDb } from './db/connection.js';
 import { runLearningsExport } from "./commands/learnings-export.js";
+import { runTelosExport } from "./commands/telos-export.js";
 
 const program = new Command();
 
@@ -536,6 +537,20 @@ telosCmd
       yes: options.yes
     });
     closeDb();
+  });
+
+telosCmd
+  .command('export')
+  .description('Write every TELOS entry as a tagged note to the stored Obsidian folder')
+  .option('--dir <folder>', 'Choose and remember the exact output folder')
+  .option('--dry-run', 'Preview without writing notes or storing the folder')
+  .option('--json', 'Print a JSON export summary')
+  .action((options) => {
+    try {
+      runTelosExport(options);
+    } finally {
+      closeDb();
+    }
   });
 
 telosCmd
