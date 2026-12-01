@@ -100,7 +100,7 @@ If `grok` is installed, Recall adds the managed user-level lifecycle hook docume
 
 Verify with `grok --version`. Deselect Grok in the interactive installer when it should remain untouched. Grok has no working plugin/extension install path; this installer is the only supported attach. See [Grok Integration](GROK_INTEGRATION.md).
 
-**Claude Code, Codex, Pi, and omp** prefer their native plugin/extension. omp capture is a separate native package attach; the installer only owns its skill links. **Cursor** stays snippets under `templates/cursor/` with no marketplace plugin. See the [README Quick Start](../README.md#quick-start), [Codex Integration](CODEX_INTEGRATION.md), [Pi Integration](PI_INTEGRATION.md), [omp Integration](OMP_INTEGRATION.md), and [JCode Integration](JCODE_INTEGRATION.md).
+**Claude Code, Codex, Pi, and omp** prefer their native plugin/extension. omp capture is a separate native package attach; the installer only owns its skill links. **Cursor** receives all canonical [Agent Skills](agent-skills.md#installation) as per-file links under `~/.cursor/skills/<name>/SKILL.md` when `~/.cursor` exists. Install and update back up collisions before linking; no Cursor directory is created when absent. `/do-recall-telos` is user-invoked only. MCP and injection remain manual snippets under `templates/cursor/`, with no marketplace plugin or new SessionStart hook. See the [README Quick Start](../README.md#quick-start), [Codex Integration](CODEX_INTEGRATION.md), [Pi Integration](PI_INTEGRATION.md), [omp Integration](OMP_INTEGRATION.md), and [JCode Integration](JCODE_INTEGRATION.md).
 
 ---
 
@@ -215,7 +215,7 @@ The installer auto-detects your OS (macOS or Linux) and runs these steps:
 | 7. Setup hooks | Copies the installer-owned Claude hooks and shared hook libraries to their canonical runtime paths, links them into `~/.claude/hooks/`, and registers the current Claude lifecycle events through the shared hook installer |
 | 8. Copy guide and skills | Copies `FOR_CLAUDE.md` to `~/.claude/Recall_GUIDE.md`; the active Claude plugin owns skills, while a confirmed absent or disabled plugin makes the installer link them under `~/.claude/skills/do-recall-*/`. Removes legacy `~/.claude/commands/Recall/` symlinks |
 | 9. Configure Claude memory | If no Recall-specific `~/.claude/rules/memory.md` owns the contract, adds a marked, syntax-free `Recall_GUIDE.md` pointer when `CLAUDE.md` has no `## MEMORY`; refreshes marked sections and migrates normalized exact legacy-generated bodies; preserves unmarked customized/external sections. Remove the marker before taking external ownership. `update.sh` runs the same migration during runtime refresh |
-| 10. Configure detected hosts | Refreshes OpenCode and Pi, installs Grok's managed automatic-capture hook, and links omp skills when those CLIs are detected |
+| 10. Configure detected hosts | Refreshes OpenCode and Pi, installs Grok's managed automatic-capture hook, and links omp skills when those CLIs are detected; links Cursor skills when `~/.cursor` exists |
 | 11. Schedule aging | Reconciles the [managed quarterly aging job](#quarterly-aging-cron) after the self-check succeeds |
 
 **After install:** Restart each configured host to load its integration.
@@ -402,7 +402,7 @@ Use `recall uninstall --purge` for a purge, then run the same `bun remove -g rec
 ### What gets removed (default)
 
 - Recall-managed slash-command symlinks under `~/.claude/commands/Recall/` and legacy `~/.claude/commands/recall/`; either directory is removed only when empty
-- Recall-managed Agent Skill symlinks under `~/.claude/skills/do-recall-*/` and `~/.omp/agent/skills/do-recall-*/` (unless `--skip-omp` for omp); real files and foreign links are preserved
+- Recall-managed Agent Skill symlinks under `~/.claude/skills/do-recall-*/`, `~/.omp/agent/skills/do-recall-*/` (unless `--skip-omp` for omp), and `~/.cursor/skills/do-recall-*/`; real files, foreign links, and user notes beside managed links are preserved
 - `~/.claude/Recall_GUIDE.md`
 - Recall's hook entries in `~/.claude/settings.json` (Stop/SessionStart/PreCompact/PostToolUse/UserPromptSubmit) — other hooks are preserved
 - `mcpServers["recall-memory"]` in `settings.json` — other MCP servers preserved

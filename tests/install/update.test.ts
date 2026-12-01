@@ -269,6 +269,34 @@ fi
     }
   });
 
+  test.each([false, true])('update refreshes Cursor skills only when its home exists (%s)', (present) => {
+    const tempRoot = mkdtempSync(join(tmpdir(), 'recall-cursor-update-'));
+    try {
+      const claudeDir = join(tempRoot, '.claude');
+      const cursorDir = join(tempRoot, '.cursor');
+      const canonicalDir = join(tempRoot, '.agents', 'Recall', 'shared', 'skills', 'do-recall-telos');
+      mkdirSync(canonicalDir, { recursive: true });
+      writeFileSync(join(canonicalDir, 'SKILL.md'), '# stale');
+      if (present) mkdirSync(cursorDir);
+      const driver = refreshRuntimeDriver(tempRoot, claudeDir, 'recall_configure_mcp() { :; }');
+      const result = spawnSync('bash', ['-c', driver], {
+        encoding: 'utf-8',
+        cwd: REPO,
+        env: { ...process.env, REPO },
+      });
+      expect(result.status).toBe(0);
+      expect(existsSync(cursorDir)).toBe(present);
+      if (present) {
+        const target = join(cursorDir, 'skills', 'do-recall-telos', 'SKILL.md');
+        expect(lstatSync(target).isSymbolicLink()).toBe(true);
+        expect(readFileSync(target, 'utf-8')).toBe(readFileSync(join(REPO, 'agent-skills', 'do-recall-telos', 'SKILL.md'), 'utf-8'));
+        expect(readFileSync(target, 'utf-8')).toContain('disable-model-invocation: true');
+      }
+    } finally {
+      rmSync(tempRoot, { recursive: true, force: true });
+    }
+  });
+
   test('update refresh preserves and repairs a stored custom Claude MCP registration', () => {
     const tempRoot = mkdtempSync(join(tmpdir(), 'recall-mcp-custom-pin-'));
     try {
