@@ -538,7 +538,8 @@ func (m Model) confirmLines() []string {
 }
 
 func (m Model) confirmFits() bool {
-	return lipgloss.Height(strings.Join(m.confirmLines(), "\n")) <= m.height
+	view := strings.Join(m.confirmLines(), "\n")
+	return lipgloss.Width(view) <= m.width && lipgloss.Height(view) <= m.height
 }
 
 func (m Model) renderConfirm() string {
