@@ -528,7 +528,7 @@ func (m Model) confirmLines() []string {
 	if len(title) > confirmTitleMax {
 		title = append(title[:confirmTitleMax-3], []rune("...")...)
 	}
-	wrap := lipgloss.NewStyle().Width(max(10, m.width))
+	wrap := lipgloss.NewStyle().Width(max(1, m.width))
 	return []string{
 		m.th.errText.Render(wrap.Render("Sends ALL messages since the last LoA, from every project, to fabric.")),
 		wrap.Render("Filed under: " + filed),
@@ -538,7 +538,8 @@ func (m Model) confirmLines() []string {
 }
 
 func (m Model) confirmFits() bool {
-	return lipgloss.Height(strings.Join(m.confirmLines(), "\n")) <= m.height
+	view := strings.Join(m.confirmLines(), "\n")
+	return m.width >= 30 && lipgloss.Width(view) <= m.width && lipgloss.Height(view) <= m.height
 }
 
 func (m Model) renderConfirm() string {
