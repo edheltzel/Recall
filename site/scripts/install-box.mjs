@@ -134,15 +134,21 @@ await page.mouse.move(0, 0);
 await page.locator('.tour').blur();
 await page.clock.fastForward(6500);
 await checkMatch(page, '87', 'pause holds the current result without focus or hover');
-const focusOrder = [];
-await page.locator('.hero .cp').focus();
-for (const selector of ['.cp', '.btn', '.ghost', '.next-record', '.tour']) {
-  if (focusOrder.length) await page.keyboard.press('Tab');
-  const focused = page.locator('.hero :focus');
-  check(await focused.evaluate((el, expected) => el.matches(expected), selector), 'focus reaches ' + selector);
-  focusOrder.push(await focused.evaluate(el => el.getBoundingClientRect().top + window.scrollY));
+const controls = ['.cp', '.btn', '.ghost', '.next-record', '.tour'];
+await page.locator('.top .theme-toggle').focus();
+for (const selector of controls) {
+  await page.keyboard.press('Tab');
+  check(await page.locator('.hero ' + selector + ':focus').count() === 1, 'Tab reaches ' + selector);
 }
-check(focusOrder.every((top, i) => !i || top >= focusOrder[i - 1]), 'mobile controls follow visual order: ' + focusOrder.join(', '));
+const inOrder = await page.locator('.hero').evaluate((hero, selectors) => {
+  const boxes = selectors.map(selector => hero.querySelector(selector).getBoundingClientRect());
+  return boxes.every((box, i) => {
+    const previous = boxes[i - 1];
+    return !previous || box.top >= previous.bottom ||
+      (box.bottom > previous.top && box.left >= previous.right);
+  });
+}, controls);
+check(inOrder, 'mobile controls follow visual order across and down');
 await page.keyboard.press('Shift+Tab');
 await page.keyboard.press('Enter');
 await checkMatch(page, '142', 'keyboard selection lifts the matching card');
