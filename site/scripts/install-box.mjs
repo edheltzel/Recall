@@ -100,16 +100,15 @@ boxes.forEach((box, i) => {
 });
 check(docWidth <= 390, 'document scrollWidth ' + docWidth);
 
-const focusOrder = await page.locator('.hero :is(a,button)').evaluateAll(controls =>
-  controls.map(el => el.getBoundingClientRect().top),
-);
-check(focusOrder.every((top, i) => !i || top >= focusOrder[i - 1]), 'mobile controls follow visual order: ' + focusOrder.join(', '));
-
 async function checkMatch(view, id, label) {
   const card = view.locator('.record[data-active]');
   const caption = view.locator('.match[aria-hidden="false"]');
   await caption.waitFor({ state: 'visible' });
-  check(await card.isVisible() && await card.getAttribute('data-id') === id &&
+  const raised = await card.evaluate(async el => {
+    await Promise.all(el.getAnimations().map(animation => animation.finished));
+    return el.getScreenCTM().f < el.parentElement.getScreenCTM().f;
+  });
+  check(raised && await card.isVisible() && await card.getAttribute('data-id') === id &&
     (await caption.innerText()).includes('#' + id), label);
 }
 
@@ -135,7 +134,17 @@ await page.mouse.move(0, 0);
 await page.locator('.tour').blur();
 await page.clock.fastForward(6500);
 await checkMatch(page, '87', 'pause holds the current result without focus or hover');
-await page.getByRole('button', { name: 'Show next search result' }).press('Enter');
+const focusOrder = [];
+await page.locator('.hero .cp').focus();
+for (const selector of ['.cp', '.btn', '.ghost', '.next-record', '.tour']) {
+  if (focusOrder.length) await page.keyboard.press('Tab');
+  const focused = page.locator('.hero :focus');
+  check(await focused.evaluate((el, expected) => el.matches(expected), selector), 'focus reaches ' + selector);
+  focusOrder.push(await focused.evaluate(el => el.getBoundingClientRect().top + window.scrollY));
+}
+check(focusOrder.every((top, i) => !i || top >= focusOrder[i - 1]), 'mobile controls follow visual order: ' + focusOrder.join(', '));
+await page.keyboard.press('Shift+Tab');
+await page.keyboard.press('Enter');
 await checkMatch(page, '142', 'keyboard selection lifts the matching card');
 
 await browser.close();
