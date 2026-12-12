@@ -390,16 +390,13 @@ h1 .l3{
 
 @media (max-width: 860px) {
   .hero{
-    grid-template-columns: minmax(0, 1fr);
+    display: block;
     max-width: 600px;
     margin: auto;
     padding-block: 36px 0;
   }
-  .hero .cta{ grid-row: 2; margin-top: 20px; }
-  .catalog{
-    grid-area: 3 / 1;
-    margin-top: 28px;
-  }
+  .hero .cta{ margin-top: 20px; }
+  .catalog{ margin-top: 28px; }
   .sub{ max-width: none; }
 }
 

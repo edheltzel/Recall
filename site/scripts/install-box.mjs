@@ -54,11 +54,18 @@ const browser = await chromium.launch({
 
 let failed = false;
 const lines = [];
+function check(ok, label) {
+  if (!ok) failed = true;
+  lines.push(`${ok ? 'ok  ' : 'FAIL'} ${label}`);
+}
 const context = await browser.newContext({
   viewport: { width: 390, height: 844 },
   deviceScaleFactor: 1,
 });
 const page = await context.newPage();
+const start = Date.now();
+await page.clock.install({ time: start });
+await page.clock.pauseAt(start + 1000);
 await page.goto(base + '/', { waitUntil: 'load' });
 await page.evaluate(() => document.fonts.ready);
 
@@ -81,25 +88,55 @@ const boxes = await page.evaluate(() =>
 );
 const docWidth = await page.evaluate(() => document.documentElement.scrollWidth);
 
-if (boxes.length < 1) {
-  failed = true;
-  lines.push(`FAIL expected the hero install box, found ${boxes.length}`);
-}
+check(boxes.length > 0, 'install boxes found: ' + boxes.length);
 boxes.forEach((box, i) => {
   if (box.missing) {
-    failed = true;
-    lines.push(`FAIL install box ${i + 1} elements missing`);
+    check(false, `install box ${i + 1} elements missing`);
     return;
   }
-  const ok = !box.clipped && box.inside && !box.overlap;
-  if (!ok) failed = true;
-  lines.push(
-    `${ok ? 'ok  ' : 'FAIL'} box ${i + 1}: ${box.lines} line(s), clipped ${box.clipped}, inside ${box.inside}, overlap ${box.overlap}`,
+  check(!box.clipped && box.inside && !box.overlap,
+    `box ${i + 1}: ${box.lines} line(s), clipped ${box.clipped}, inside ${box.inside}, overlap ${box.overlap}`,
   );
 });
-const fits = docWidth <= 390;
-if (!fits) failed = true;
-lines.push(`${fits ? 'ok  ' : 'FAIL'} document scrollWidth ${docWidth}`);
+check(docWidth <= 390, 'document scrollWidth ' + docWidth);
+
+const focusOrder = await page.locator('.hero :is(a,button)').evaluateAll(controls =>
+  controls.map(el => el.getBoundingClientRect().top),
+);
+check(focusOrder.every((top, i) => !i || top >= focusOrder[i - 1]), 'mobile controls follow visual order: ' + focusOrder.join(', '));
+
+async function checkMatch(view, id, label) {
+  const card = view.locator('.record[data-active]');
+  const caption = view.locator('.match[aria-hidden="false"]');
+  await caption.waitFor({ state: 'visible' });
+  check(await card.isVisible() && await card.getAttribute('data-id') === id &&
+    (await caption.innerText()).includes('#' + id), label);
+}
+
+const plain = await browser.newPage({ javaScriptEnabled: false });
+await plain.goto(base);
+await checkMatch(plain, '142', 'first result without JavaScript');
+check(await plain.locator('.catalog button:visible').count() === 0, 'no inactive controls without JavaScript');
+
+await page.locator('.catalog').scrollIntoViewIfNeeded();
+await page.waitForFunction(() => new Promise(resolve => {
+  const observer = new IntersectionObserver(entries => {
+    if (entries.some(entry => entry.isIntersecting)) {
+      observer.disconnect();
+      resolve(true);
+    }
+  });
+  observer.observe(document.querySelector('.catalog'));
+}));
+await page.clock.fastForward(6500);
+await checkMatch(page, '87', 'automatic playback advances');
+await page.getByRole('button', { name: 'Pause automatic playback' }).click();
+await page.mouse.move(0, 0);
+await page.locator('.tour').blur();
+await page.clock.fastForward(6500);
+await checkMatch(page, '87', 'pause holds the current result without focus or hover');
+await page.getByRole('button', { name: 'Show next search result' }).press('Enter');
+await checkMatch(page, '142', 'keyboard selection lifts the matching card');
 
 await browser.close();
 server.close();
