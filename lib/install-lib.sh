@@ -3345,6 +3345,7 @@ recall_cleanup_legacy_bins() {
 # exit 1 with diagnostic. Used by both install.sh Step 4 and update.sh
 # step_link_global for consistent behavior.
 recall_link_global() {
+  recall_isolate_global_links
   log_info "Linking globally (bun link)..."
   if bun link 2>&1 | grep -v '^$' | sed 's/^/  /'; then
     if recall_verify_global_link; then
@@ -3359,7 +3360,7 @@ recall_link_global() {
 
   log_warn "Falling back to npm link..."
   local npm_link_ok=false
-  if [[ "$RECALL_OS" == "linux" ]]; then
+  if [[ "$RECALL_OS" == "linux" ]] && ! _recall_sandbox_home; then
     sudo npm link && npm_link_ok=true
   else
     npm link && npm_link_ok=true
@@ -3642,13 +3643,21 @@ _recall_account_home() {
   fi
 }
 
-# A test or e2e run that points HOME at a temp dir must not touch the real
-# per-user crontab. Opt in with RECALL_CRONTAB_BIN (absolute stub or name).
-_recall_age_cron_blocked() {
-  [[ -n "${RECALL_CRONTAB_BIN:-}" ]] && return 1
+_recall_sandbox_home() {
   local real="${HOME%/}"
   [[ -d "$real" ]] && real="$(cd "$real" && pwd -P)"
   [[ "$real" != "$(_recall_account_home)" ]]
+}
+
+recall_isolate_global_links() {
+  _recall_sandbox_home || return 0
+  export BUN_INSTALL="$HOME/.bun"
+  export BUN_INSTALL_GLOBAL_DIR="$BUN_INSTALL/install/global" BUN_INSTALL_BIN="$BUN_INSTALL/bin"
+  export NPM_CONFIG_PREFIX="$BUN_INSTALL" npm_config_prefix="$BUN_INSTALL"
+}
+
+_recall_age_cron_blocked() {
+  [[ -z "${RECALL_CRONTAB_BIN:-}" ]] && _recall_sandbox_home
 }
 
 _recall_crontab_bin() {

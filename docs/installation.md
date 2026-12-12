@@ -54,7 +54,7 @@ Verify: `bun --version` — [bun.sh](https://bun.sh)
 
 ### Node.js
 
-Required for a source checkout. `bun run build` runs `node` after `tsup` to rewrite shebangs. Putting `recall` and `recall-mcp` on `PATH` is `bun link`; `npm link` is only the fallback when that link does not verify.
+Required for a source checkout. `bun run build` runs `node` after `tsup` to rewrite shebangs. Putting `recall` and `recall-mcp` on `PATH` is `bun link`; `npm link` is only the fallback when that link does not verify. With a temporary `HOME` outside the account home, the lifecycle scripts keep global links under that temporary home, even if the shell exports other Bun or npm paths.
 
 ```bash
 # macOS (Homebrew)
