@@ -131,7 +131,8 @@ function matchWhere(
 function planTable(
   db: Database,
   table: ProvenanceTable,
-  options: PlanAgeOptions
+  options: Omit<PlanAgeOptions, 'tables'>,
+  planned?: AgeCandidate[]
 ): AgeTableReport {
   const config = AGE_CONFIG[table];
   const ageCutoffDays = options.ageCutoffDays ?? DEFAULT_AGE_CUTOFF_DAYS;
@@ -140,13 +141,16 @@ function planTable(
 
   const where = matchWhere(config, ageCutoffDays, horizon, threshold);
   const sourceTable = table === 'messages' ? 'published_messages AS messages' : table;
-  const matched = (db.prepare(
+  const matched = planned?.length ?? (db.prepare(
     `SELECT COUNT(*) AS count FROM ${sourceTable} WHERE ${where}`
   ).get() as { count: number }).count;
-
-  const rows = db.prepare(
-    `SELECT id, importance FROM ${sourceTable} WHERE ${where} AND ${guardSql(table)} ORDER BY id`
-  ).all() as Array<{ id: number; importance: number }>;
+  const select = `SELECT id, importance FROM ${sourceTable} WHERE ${where} AND ${guardSql(table)}`;
+  function load(batch?: AgeCandidate[]) {
+    const ids = batch?.map(row => row.id) ?? [];
+    const filter = ids.length ? ` AND id IN (${ids.map(() => '?').join(', ')})` : '';
+    return db.prepare(`${select}${filter} ORDER BY id`).all(...ids) as Array<{ id: number; importance: number }>;
+  }
+  const rows = planned ? chunked(planned).flatMap(load) : load();
 
   // FK protection withholds explicit LoA ranges. Automatic lifecycle ranges
   // are released by the retention trigger so their raw endpoints can age out.
@@ -199,7 +203,9 @@ export function applyAgePlan(db: Database, plan: AgePlan): AgeApplyResult {
   return db.transaction(() => {
     const result: AgeApplyResult = { deleted: 0, expired: 0, demoted: 0 };
 
-    for (const report of plan.tables) {
+    for (const planned of plan.tables) {
+      if (planned.eligible.length === 0) continue;
+      const report = planTable(db, planned.table, plan, planned.eligible);
       const ids = report.eligible.map(c => c.id);
       if (ids.length === 0) continue;
 
@@ -240,5 +246,5 @@ export function applyAgePlan(db: Database, plan: AgePlan): AgeApplyResult {
     }
 
     return result;
-  })();
+  }).immediate();
 }

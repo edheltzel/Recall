@@ -71,6 +71,27 @@ describe('demote target routes through clampImportance to the per-type floor', (
   });
 });
 
+test('apply only ages planned records that are still eligible', () => {
+  const db = getDb();
+  createSession({ session_id: 'guard', started_at: OLD });
+  createLoaEntry({ title: 'summary', fabric_extract: 'x', session_id: 'guard' });
+  const message = addMessage({ session_id: 'guard', timestamp: OLD, role: 'user', content: 'preserve' });
+  const decision = addDecision({ decision: 'important', status: 'active', importance: 3 });
+  const crumb = addBreadcrumb({ content: 'keep', importance: 3 });
+  addLearning({ problem: 'still eligible', importance: 3 });
+  ageAll();
+  const plan = planAge(db);
+  db.prepare('UPDATE messages SET importance = 10 WHERE id = ?').run(message);
+  db.prepare('UPDATE decisions SET importance = 9 WHERE id = ?').run(decision);
+  db.prepare('UPDATE breadcrumbs SET importance = 10 WHERE id = ?').run(crumb);
+  const later = addMessage({ session_id: 'guard', timestamp: OLD, role: 'user', content: 'new' });
+
+  expect(applyAgePlan(db, plan)).toEqual({ deleted: 0, expired: 0, demoted: 1 });
+  expect(db.query('SELECT id FROM messages ORDER BY id').all()).toEqual([{ id: message }, { id: later }]);
+  expect(db.query('SELECT importance FROM decisions').get()).toEqual({ importance: 9 });
+  expect(db.query('SELECT expires_at FROM breadcrumbs').get()).toEqual({ expires_at: null });
+});
+
 describe('applyAgePlan rolls back every action on failure', () => {
   for (const nested of [false, true]) {
     test(`failed apply is atomic ${nested ? 'inside an existing transaction' : 'on its own'}`, () => {
