@@ -225,24 +225,23 @@ export function runBoundedChild(
   let killTimer: ReturnType<typeof setTimeout> | undefined;
 
   const output = onOutput ? 'pipe' : 'ignore';
-  const child = spawn(file, [...args], { stdio: ['pipe', output, output] });
+  const grouped = process.platform !== 'win32';
+  const child = spawn(file, [...args], { detached: grouped, stdio: ['pipe', output, output] });
   for (const stream of [child.stdout, child.stderr]) {
     stream?.setEncoding('utf8').on('data', (chunk: string) => onOutput?.(chunk));
   }
 
-  const onAbort = () => {
+  const terminate = (sig: 'SIGTERM' | 'SIGKILL') => {
     try {
-      child.kill('SIGTERM');
-    } catch {
-      // ignore
+      if (grouped && child.pid && child.pid > 1) process.kill(-child.pid, sig);
+      else child.kill(sig);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ESRCH') child.kill(sig);
     }
-    killTimer = setTimeout(() => {
-      try {
-        child.kill('SIGKILL');
-      } catch {
-        // ignore
-      }
-    }, 500);
+  };
+  const onAbort = () => {
+    terminate('SIGTERM');
+    killTimer = setTimeout(() => terminate('SIGKILL'), 500);
   };
 
   const settle = (err: Error | null, code: number | null) => {
@@ -250,6 +249,7 @@ export function runBoundedChild(
     settled = true;
     signal.removeEventListener('abort', onAbort);
     clearTimeout(killTimer);
+    if (grouped && killTimer) terminate('SIGKILL');
     if (err) reject(err);
     else resolve(code);
   };
