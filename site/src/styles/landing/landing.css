@@ -1,5 +1,3 @@
-/* Landing, frozen amber concept B (doskills-mockups v6/concept-b/src-amber).
-   Tokens come from tokens.css; the hero field is drawn by src/scripts/hero.ts. */
 :root{
   --pad: max(24px, calc((100vw - 1136px) / 2));
   --out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -8,52 +6,7 @@
    Landing links set their own colour; this only undoes the base rule at
    specificity (0,0,1), so any class rule below still wins, visited or not. */
 :where(.cb) a:where(:not(.btn, .skip)){ color: inherit; }
-.sr{
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
-.stage{
-  position: relative;
-  height: 100vh;
-  min-height: 680px;
-  overflow: hidden;
-  background: var(--bg);
-}
-
-#field{
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.shade{
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(
-      90deg,
-      rgba(var(--bg-rgb), 0.9) 0%,
-      rgba(var(--bg-rgb), 0.74) 32%,
-      rgba(var(--bg-rgb), 0.35) 44%,
-      rgba(var(--bg-rgb), 0) 58%
-    ),
-    radial-gradient(120% 90% at 78% 40%, transparent 55%, rgba(var(--bg-rgb), var(--shade-edge)) 100%);
-}
-
 .top{
-  position: absolute;
-  z-index: 3;
-  left: 0;
-  right: 0;
-  top: 0;
   height: 56px;
   padding: 0 var(--pad);
   display: flex;
@@ -108,18 +61,22 @@
   border-color: var(--b4);
 }
 
-.copy{
-  position: absolute;
-  z-index: 2;
-  left: var(--pad);
-  top: 15.5vh;
-  width: min(520px, calc(100vw - 2 * var(--pad)));
+.hero{
+  display: grid;
+  grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr);
+  grid-template-rows: auto min-content auto;
+  column-gap: clamp(28px, 3.2vw, 48px);
+  align-content: center;
+  padding: 56px var(--pad) 72px;
 }
 
+.copy{ align-self: end; }
+.hero .cta{ align-self: start; }
+
 h1{
-  margin: 22px 0;
+  margin: 0 0 16px;
   font-weight: 500;
-  font-size: clamp(44px, 5vw, 64px);
+  font-size: clamp(40px, 4.35vw, 56px);
   line-height: 1.03;
   letter-spacing: -0.05em;
   color: var(--text);
@@ -137,6 +94,7 @@ h1 .l3{
 }
 
 .sub{
+  margin: 0;
   font-size: 15px;
   line-height: 1.6;
   color: var(--t2);
@@ -245,22 +203,114 @@ h1 .l3{
   color: var(--text);
 }
 
-.spark{
-  position: absolute;
-  z-index: 1;
-  width: 9px;
-  height: 9px;
-  pointer-events: none;
-  color: var(--acc);
-  background:
-    linear-gradient(currentColor, currentColor) 4px 0 / 1px 9px no-repeat,
-    linear-gradient(currentColor, currentColor) 0 4px / 9px 1px no-repeat;
-  opacity: 0.8;
+.catalog{
+  position: relative;
+  grid-column: 2;
+  grid-row: 1 / 4;
+  align-self: center;
+  margin: 0;
+  padding: 0 16px;
+  border: 1px solid var(--b2);
+  border-radius: 12px;
+  background: linear-gradient(150deg, var(--s1), var(--bg));
+  isolation: isolate;
 }
 
-.spark.v{
-  color: var(--acc2);
+.catalog::before{
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(circle, var(--b4) 0.9px, transparent 1px) center / 15px 15px;
+  mask-image: radial-gradient(ellipse, black 40%, transparent 76%);
 }
+
+.catalog-head,
+.match strong,
+.catalog button{
+  font: 500 11px/1.4 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.catalog-head{
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--t3);
+  padding-top: 15px;
+}
+
+.catalog code{
+  color: var(--t2);
+  font: 12px/1.4 var(--mono);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.catalog code span,
+.match strong{ color: var(--acc); }
+
+.catalog figcaption{
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+  padding: 13px 0 15px;
+  border-top: 1px solid var(--b3);
+}
+
+.matches{
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.match{
+  grid-area: 1 / 1;
+  transition: opacity 160ms 150ms, visibility 0s 150ms;
+  font-size: 14px;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.match strong{
+  display: block;
+  margin-bottom: 4px;
+}
+
+.match[aria-hidden="true"]{
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 120ms, visibility 0s 120ms;
+}
+
+.catalog button{
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 11px;
+  color: var(--t2);
+  background: var(--s1);
+  border: 1px solid var(--b3);
+  border-radius: 7px;
+  cursor: pointer;
+  transition: color 160ms, border-color 160ms;
+}
+
+.catalog:has(.card-file:hover) .next-record,
+.catalog button:hover{
+  color: var(--text);
+  border-color: var(--b4);
+}
+
+.catalog:has(.next-record:not([hidden])) .card-file{ cursor: pointer; }
+
+.tour:not([data-paused]) .play,
+.tour[data-paused] .pause,
+.catalog button[hidden]{ display: none; }
 
 .foot{
   position: absolute;
@@ -339,23 +389,26 @@ h1 .l3{
 }
 
 @media (max-width: 860px) {
-  .spark{ display: none; }
-  /* The narrow disc sits under the install note. Keep that copy off the glyphs. */
-  .shade{
-    background:
-      linear-gradient(
-        90deg,
-        rgba(var(--bg-rgb), 0.97) 0%,
-        rgba(var(--bg-rgb), 0.92) 70%,
-        rgba(var(--bg-rgb), 0.55) 88%,
-        rgba(var(--bg-rgb), 0) 100%
-      ),
-      radial-gradient(
-        120% 90% at 80% 75%,
-        transparent 42%,
-        rgba(var(--bg-rgb), var(--shade-edge)) 100%
-      );
+  .hero{
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 600px;
+    margin: auto;
+    padding-block: 36px 0;
   }
+  .hero .cta{ grid-row: 2; margin-top: 20px; }
+  .catalog{
+    grid-area: 3 / 1;
+    margin-top: 28px;
+  }
+  .sub{ max-width: none; }
+}
+
+@media (max-width: 560px) {
+  .catalog{ padding-inline: 12px; }
+  .catalog figcaption{ flex-wrap: wrap; }
+  .matches{ flex-basis: 100%; }
+  .match{ font-size: 13px; }
+  .next-record{ flex: 1; }
 }
 
 ::selection{background:rgba(var(--acc-rgb),.3);color:var(--text)}
@@ -365,7 +418,7 @@ h1,.wrap h2{text-wrap:balance}.sub,.lead{text-wrap:pretty}
 .grp{font-family:var(--mono);font-size:12px;padding:3px 8px;border:1px solid var(--b3);border-radius:4px;color:var(--t2);background:var(--s1)}
 .base span{max-width:70ch;line-height:1.6}
 .copy>*{animation:up .6s cubic-bezier(.16,1,.3,1) both}
-.copy>*:nth-child(2){animation-delay:.05s}.copy>*:nth-child(3){animation-delay:.1s}.copy>*:nth-child(n+4){animation-delay:.15s}
+.copy .sub{animation-delay:.05s}
 @keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .btn{transition:transform .15s ease-out,background-color .15s ease-out}.btn:active{transform:scale(.97)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -373,9 +426,6 @@ h1,.wrap h2{text-wrap:balance}.sub,.lead{text-wrap:pretty}
 
 .cb .wrap section{padding:80px 0 8px}
 .cb .wrap h2{text-wrap:balance}
-.cb .stage{height:auto;min-height:0;padding-bottom:150px}
-.cb .copy{position:relative;left:auto;top:auto;margin:0 var(--pad);padding-top:104px;width:min(640px,calc(100vw - 2*var(--pad)))}
-.cb h1{font-size:clamp(40px,4.4vw,58px);margin:16px 0}
 .console{margin-top:22px;border:1px solid var(--b3);border-radius:10px;background:rgba(var(--s1-rgb),.94);padding:4px 14px 14px;box-shadow:inset 0 1px 0 var(--hi)}
 .crow .lab{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--t2);margin:12px 0 8px}
 .crow .lab b{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--acc);color:var(--bg);font-weight:600;letter-spacing:0}
@@ -438,8 +488,7 @@ h1,.wrap h2{text-wrap:balance}.sub,.lead{text-wrap:pretty}
 .cb .base{margin-top:72px}
 @media (max-width:1000px) and (min-width:861px){.fb p{font-size:12px}}
 @media (max-width:860px){
- .cb .copy{padding-top:92px}.lhead,.pair,.shs{grid-template-columns:1fr}.lhead{gap:12px}
- .cb .stage{padding-bottom:150px}
+ .lhead,.pair,.shs{grid-template-columns:1fr}.lhead{gap:12px}
  .ledger{flex-direction:column;align-items:flex-start;gap:14px}
  .ledger dl{width:100%;justify-content:space-between}.ledger dl div{padding:0 0 0 12px}.ledger dd{font-size:38px}
  .phases{display:none}

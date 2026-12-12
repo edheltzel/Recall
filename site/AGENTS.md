@@ -24,6 +24,7 @@ The public site at https://recall.edheltzel.codes: the landing page at `/` and t
 - Docs stay GitHub-friendly: no frontmatter, relative links, one `#` title. The loader adapts them; never add site-only syntax to `docs/`.
 - A page's URL is its `id` in `src/docs.ts`. Renaming one needs a `public/_redirects` entry.
 - Theme choice is shared across landing and docs through `localStorage["recall-theme"]`.
+- The homepage card file (`src/components/landing/CardFile.astro`) illustrates the terminal example, not a live database. Keep both tied to the same records in `src/pages/index.astro`. The first match must render without JavaScript; `src/scripts/hero.ts` adds navigation and pauses rotation for reduced motion and offscreen figures.
 
 ## Work Guidance
 

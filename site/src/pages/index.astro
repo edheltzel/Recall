@@ -1,10 +1,16 @@
 ---
 import Base from '../layouts/Landing.astro';
 import ThemeToggle from '../components/landing/ThemeToggle.astro';
+import CardFile from '../components/landing/CardFile.astro';
 import Cmd from '../components/landing/Cmd.astro';
-import { docsHref, installCommand, installHref, repoHref, siteName, supportedHosts } from '../site';
+import { docsHref, installCommand, installHref, repoHref, siteDescription, siteName, supportedHosts } from '../site';
 import '../styles/landing/landing.css';
 
+const query = 'recall search "auth"';
+const records = [
+  { id: 142, type: 'decision', slot: 9, text: 'Use session cookies, not JWTs, for the admin API' },
+  { id: 87, type: 'learning', slot: 20, text: 'Auth middleware must run before the rate limiter' },
+];
 const steps = [
   { name: 'Capture', text: 'Hooks save each session as it happens, no commands needed.' },
   { name: 'Distill', text: 'Decisions, learnings, and breadcrumbs are extracted into one local SQLite file with full-text search.' },
@@ -21,28 +27,55 @@ const pad = (n: number) => String(n).padStart(2, '0');
   <div class="cb">
     <a class="skip" href="#content">Skip to content</a>
     <main id="content">
-      <div class="stage" id="stage" data-cx="0.8" data-rh="0.44" data-rw="0.27" data-ncx="0.84" data-ncy="0.16" data-nr="0.4">
-        <canvas id="field" aria-hidden="true"></canvas>
-        <div class="shade"></div>
-        <p class="sr">Illustration: a large dithered disc of text glyphs, lit on its upper left rim.</p>
-        <header class="top">
-          <a class="word" href="/"><i></i>{siteName}</a>
-          <nav class="mono" aria-label="Primary">
-            <a href={docsHref}>Docs</a>
-            <a href={repoHref}>GitHub</a>
-            <ThemeToggle />
-          </nav>
-        </header>
-        <div class="copy" id="install">
+      <header class="top">
+        <a class="word" href="/"><i></i>{siteName}</a>
+        <nav class="mono" aria-label="Primary">
+          <a href={docsHref}>Docs</a>
+          <a href={repoHref}>GitHub</a>
+          <ThemeToggle />
+        </nav>
+      </header>
+      <div class="hero" id="install">
+        <div class="copy">
           <h1>Memory for your agents.<br /><span class="l2">Install</span> <span class="l3">once.</span></h1>
-          <p class="sub">Recall captures each session, distills it into one local SQLite file, and injects your identity plus top-ranked records when the next session starts, on hosts that support it.</p>
+          <p class="sub">{siteDescription}</p>
+        </div>
+        <div class="setup">
           <div class="console">
             <div class="crow"><span class="lab"><b>1</b> Install</span><Cmd command={installCommand} /></div>
-            </div>
+          </div>
           <p class="hint">Needs Bun. Then run <code>recall doctor</code> to verify.</p>
-          <div class="cta"><a class="btn" href={installHref}>Install guide</a><a class="ghost" href={repoHref}>GitHub</a></div>
         </div>
-        <i class="spark" id="sp1" aria-hidden="true"></i><i class="spark v" id="sp2" aria-hidden="true"></i>
+        <div class="cta"><a class="btn" href={installHref}>Install guide</a><a class="ghost" href={repoHref}>GitHub</a></div>
+        <figure class="catalog iso-plate" aria-label="Example memory search">
+          <div class="catalog-head">
+            <span>Fig. 01</span>
+            <code><span>$</span> {query}</code>
+          </div>
+          <CardFile records={records} />
+          <figcaption>
+            <div class="matches" aria-atomic="true">
+              {records.map((record, i) => (
+                <div class="match" data-id={record.id} aria-hidden={i !== 0}>
+                  <strong>{record.type} #{record.id}</strong>
+                  <span>{record.text}</span>
+                </div>
+              ))}
+            </div>
+            <button class="next-record" type="button" aria-label="Show next search result" hidden>
+              Next
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                <path d="M2 8H14M9 3L14 8L9 13" />
+              </svg>
+            </button>
+            <button class="tour" type="button" aria-label="Pause automatic playback" hidden>
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
+                <path class="pause" d="M3 2H6V12H3ZM8 2H11V12H8Z" />
+                <path class="play" d="M3 1L12 7L3 13Z" />
+              </svg>
+            </button>
+          </figcaption>
+        </figure>
       </div>
       <div class="wrap">
         <section id="how" aria-labelledby="how-title">
@@ -74,15 +107,15 @@ const pad = (n: number) => String(n).padStart(2, '0');
           <h2 id="see-title">See it work</h2>
           <figure class="term">
             <figcaption class="term-bar mono">terminal</figcaption>
-            <pre class="term-body" tabindex="0" aria-label="Example output of recall search auth"><code><span class="tp">$</span> recall search "auth"
+            <pre class="term-body" tabindex="0" aria-label="Example output of recall search auth"><code><span class="tp">$</span> {query}
 
-<span class="th">decision #142</span>  <span class="tm">recall</span>
-  Use session cookies, not JWTs, for the admin API
+<span class="th">{records[0].type} #{records[0].id}</span>  <span class="tm">recall</span>
+  {records[0].text}
   <span class="tm">why: revocation must be instant; one server, no token refresh</span>
 
-<span class="th">learning #87</span>  <span class="tm">recall</span>
-  Auth middleware must run before the rate limiter
-  <span class="tm">2 results</span></code></pre>
+<span class="th">{records[1].type} #{records[1].id}</span>  <span class="tm">recall</span>
+  {records[1].text}
+  <span class="tm">{records.length} results</span></code></pre>
           </figure>
         </section>
         <section aria-labelledby="hosts-title">
