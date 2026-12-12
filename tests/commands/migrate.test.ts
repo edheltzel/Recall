@@ -14,6 +14,7 @@ import { execFileSync } from 'child_process';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { migrateTestHooks, runMigrate } from '../../src/commands/migrate';
+import { CLAUDE_PLUGIN_ID } from '../../src/hosts/claude';
 import { closeDb } from '../../src/db/connection';
 import { atomicTempEntries } from '../helpers/fs';
 
@@ -43,6 +44,15 @@ function withExitThrow(run: () => void): void {
   } finally {
     process.exit = originalExit;
   }
+}
+
+function peerWriteAfter(progress: string, path: string) {
+  console.log = (...args: unknown[]) => {
+    const line = args.map(String).join(' ');
+    captured.push(line);
+    if (!line.startsWith(progress)) return;
+    execFileSync(process.execPath, ['-e', 'require("fs").writeFileSync(process.argv[1], "peer")', path]);
+  };
 }
 
 function runMigrateCli(to: string): string {
@@ -173,6 +183,43 @@ describe('recall migrate', () => {
     expect(contents.map(([ext]) => statSync(physicalDestination + ext).ino)).toEqual(inodes);
     expect(existsSync(join(tempDir, 'recall.db'))).toBe(false);
     expect(JSON.parse(readFileSync(configPath, 'utf-8')).mcpServers['recall-memory'].env.RECALL_DB_PATH).toBe(destination);
+  });
+
+  describe('Claude plugin database selection', () => {
+    let settings: string;
+    let installed: string;
+    beforeEach(() => {
+      settings = join(tempDir, '.claude', 'settings.json');
+      installed = join(tempDir, '.claude', 'plugins', 'installed_plugins.json');
+      mkdirSync(dirname(installed), { recursive: true });
+      writeFileSync(installed, JSON.stringify({ plugins: { [CLAUDE_PLUGIN_ID]: [{ version: '1' }] } }));
+    });
+
+    test('a user MCP entry cannot redirect the separate plugin server', () => {
+      const legacy = join(tempDir, '.claude.json');
+      for (const dryRun of [true, false]) {
+        if (!dryRun) writeFileSync(legacy, JSON.stringify({ mcpServers: { 'recall-memory': {} } }));
+        expect(() => withExitThrow(() => runMigrate({ to: destDb, dryRun }, tempDir))).toThrow('exit:1');
+      }
+      expect(capturedErr.join(' ')).toContain('env.RECALL_DB_PATH');
+      expect(existsSync(srcDb)).toBe(true);
+      expect(existsSync(destDb)).toBe(false);
+      expect(existsSync(join(tempDir, '.agents'))).toBe(false);
+    });
+
+    test('unknown plugin state stops migration before moving the source', () => {
+      writeFileSync(installed, '{');
+      expect(() => withExitThrow(() => runMigrate({ to: destDb }, tempDir))).toThrow('exit:1');
+      expect(existsSync(srcDb)).toBe(true);
+    });
+
+    test.each([true, false])('allows a matching durable environment or disabled plugin: active=%s', active => {
+      const body = JSON.stringify(active ? { env: { RECALL_DB_PATH: destDb } } : { enabledPlugins: { [CLAUDE_PLUGIN_ID]: false } });
+      writeFileSync(settings, body);
+      expect(runMigrateCli(destDb)).toContain('Migration complete');
+      expect(readFileSync(settings, 'utf8')).toBe(body);
+      expect(existsSync(destDb)).toBe(true);
+    });
   });
 
   test('patches Claude, OpenCode, and Pi JSONC registrations', () => {
@@ -311,6 +358,52 @@ describe('recall migrate', () => {
     expect(statSync(`${settings}.tmp`).mode & 0o777).toBe(0o751);
   });
 
+  test.each(['', '-wal', '-shm', '-journal'])('preserves a peer destination created after preflight: %s', ext => {
+    mkdirSync(dirname(destDb));
+    peerWriteAfter('✓ Snapshot:', destDb + ext);
+    expect(() => withExitThrow(() => runMigrate({ to: destDb }, tempDir))).toThrow('exit:1');
+    expect(readFileSync(destDb + ext, 'utf8')).toBe('peer');
+    expect(readFileSync(srcDb, 'utf8')).toBe('fake-sqlite-bytes');
+    expect(readFileSync(srcDb + '-wal', 'utf8')).toBe('wal');
+    expect(readFileSync(srcDb + '-shm', 'utf8')).toBe('shm');
+  });
+
+  test.each(['', '-wal', '-shm'])('rollback preserves a recreated source and keeps the moved set together: %s', ext => {
+    const settings = join(tempDir, '.claude.json');
+    writeFileSync(settings, JSON.stringify({ mcpServers: { 'recall-memory': {} } }));
+    migrateTestHooks.failAfterCommitPath = settings;
+    peerWriteAfter('✓ Patched', srcDb + ext);
+    expect(() => withExitThrow(() => runMigrate({ to: destDb }, tempDir))).toThrow('exit:1');
+    expect(readFileSync(srcDb + ext, 'utf8')).toBe('peer');
+    expect(readFileSync(destDb, 'utf8')).toBe('fake-sqlite-bytes');
+    expect(readFileSync(destDb + '-wal', 'utf8')).toBe('wal');
+    expect(readFileSync(destDb + '-shm', 'utf8')).toBe('shm');
+  });
+
+  test.each(['✓ Moved DB:', '✓ Patched'])('does not overwrite a host edit after %s', progress => {
+    const file = join(tempDir, '.claude.json');
+    writeFileSync(file, JSON.stringify({ mcpServers: { 'recall-memory': {} } }));
+    migrateTestHooks.failAfterCommitPath = file;
+    peerWriteAfter(progress, file);
+    expect(() => withExitThrow(() => runMigrate({ to: destDb }, tempDir))).toThrow('exit:1');
+    expect(readFileSync(file, 'utf8')).toBe('peer');
+    expect(capturedErr.join(' ')).toContain('changed');
+    expect(existsSync(srcDb)).toBe(true);
+    expect(atomicTempEntries(file)).toEqual([]);
+  });
+
+  test('rejects existing empty and dangling destinations even in a dry run', () => {
+    mkdirSync(dirname(destDb));
+    writeFileSync(destDb, '');
+    const link = destDb + '.link';
+    symlinkSync(destDb + '.absent', link);
+    for (const to of [destDb, link]) {
+      expect(() => withExitThrow(() => runMigrate({ to, dryRun: true }, tempDir))).toThrow('exit:1');
+    }
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(statSync(destDb).size).toBe(0);
+  });
+
   test('refuses to overwrite non-empty destination', () => {
     mkdirSync(join(tempDir, 'dest'), { recursive: true });
     writeFileSync(destDb, 'pre-existing');
@@ -334,7 +427,7 @@ describe('recall migrate', () => {
     expect(lstatSync(destDb + '-shm').isDirectory()).toBe(true);
     expect(readFileSync(destDb + '-journal', 'utf-8')).toBe('old-journal');
     const err = capturedErr.join('\n');
-    expect(err).toContain(`destination already exists and is non-empty: ${destDb}-wal`);
+    expect(err).toContain(`destination already exists: ${destDb}-wal`);
     expect(err).toContain('Refusing to overwrite');
   });
 

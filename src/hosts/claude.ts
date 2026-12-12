@@ -108,4 +108,13 @@ export const claudeHost: NativeHostAdapter = {
   id: 'claude',
   displayName: 'Claude Code',
   mcpConfigTargets: claudeMcpConfigTargets,
+  migrationBlocker(home, destination) {
+    const { status } = claudePluginState(home);
+    if (status === 'unknown') return 'Cannot determine the Claude plugin state. Check the plugin registry and settings.';
+    if (status !== 'active') return;
+    const { settings } = claudePaths(home);
+    const env = readJsoncObjectState(settings)?.env;
+    if (env && typeof env === 'object' && 'RECALL_DB_PATH' in env && env.RECALL_DB_PATH === destination) return;
+    return `The active Claude plugin does not use user MCP entries. Set env.RECALL_DB_PATH in ${settings} to ${destination} before migrating.`;
+  },
 };

@@ -11,4 +11,5 @@ export interface NativeHostAdapter {
   id: NativeHostId;
   displayName: string;
   mcpConfigTargets(home: string): McpConfigTarget[];
+  migrationBlocker?(home: string, destination: string): string | undefined;
 }
