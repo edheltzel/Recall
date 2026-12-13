@@ -25,7 +25,7 @@ The public site at https://recall.edheltzel.codes: the landing page at `/` and t
 - A page's URL is its `id` in `src/docs.ts`. Renaming one needs a `public/_redirects` entry.
 - Theme choice is shared across landing and docs through `localStorage["recall-theme"]`.
 - Card sounds are opt-in per page. Only a direct interaction with the catalog can play a cue. Keep automatic rotation, hover and page load silent; the controls must also work without Web Audio.
-- The homepage card file (`src/components/landing/CardFile.astro`) illustrates the terminal example, not a live database. Keep both tied to the same records in `src/pages/index.astro`. The first match must render without JavaScript; `src/scripts/hero.ts` adds navigation and pauses rotation for reduced motion and offscreen figures. `scripts/install-box.mjs` checks playback, keyboard selection, fallback content, and mobile focus order against the built page.
+- The homepage card file (`src/components/landing/CardFile.astro`) illustrates the terminal example, not a live database. Keep both tied to the same records in `src/pages/index.astro`. The first match must render without JavaScript; `src/scripts/hero.ts` adds navigation and pauses rotation for reduced motion and offscreen figures. `scripts/install-box.mjs` checks playback, audio opt-in, keyboard selection, fallback content, and mobile focus order against the built page.
 
 ## Work Guidance
 

@@ -63,6 +63,24 @@ const context = await browser.newContext({
   deviceScaleFactor: 1,
 });
 const page = await context.newPage();
+await page.addInitScript(() => {
+  window.cues = 0;
+  const start = AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start = function (...args) {
+    start.apply(this, args);
+    window.cues++;
+  };
+});
+
+async function checkCues(expected, label) {
+  const actual = await page.evaluate(() => {
+    const count = window.cues;
+    window.cues = 0;
+    return count;
+  });
+  check(actual === expected, label + ': expected ' + expected + ' starts, got ' + actual);
+}
+
 const start = Date.now();
 await page.clock.install({ time: start });
 await page.clock.pauseAt(start + 1000);
@@ -134,6 +152,7 @@ await page.mouse.move(0, 0);
 await page.locator('.tour').blur();
 await page.clock.fastForward(6500);
 await checkMatch(page, '87', 'pause holds the current result without focus or hover');
+await checkCues(0, 'automatic rotation and pause before opt-in are silent');
 const controls = ['.cp', '.btn', '.ghost', '.next-record', '.tour', '.card-sound'];
 await page.locator('.top .theme-toggle').focus();
 for (const selector of controls) {
@@ -153,10 +172,23 @@ const sound = page.getByRole('button', { name: 'Card sounds' });
 check(await sound.getAttribute('aria-pressed') === 'false', 'card sounds start muted');
 await page.keyboard.press('Space');
 check(await sound.getAttribute('aria-pressed') === 'true', 'keyboard enables card sounds');
-await page.getByRole('button', { name: 'Show next search result' }).press('Enter');
+await page.waitForFunction(() => window.cues > 0, null, { timeout: 3000 });
+await checkCues(1, 'opting in plays one confirmation');
+const next = page.getByRole('button', { name: 'Show next search result' });
+await next.press('Enter');
 await checkMatch(page, '142', 'keyboard selection lifts the matching card');
+await checkCues(1, 'manual selection plays a cue');
+await page.getByRole('button', { name: 'Resume automatic playback' }).click();
+await checkCues(1, 'resuming plays a cue');
+await page.clock.fastForward(6500);
+await checkMatch(page, '87', 'automatic playback advances after opt-in');
+await checkCues(0, 'automatic rotation stays silent after opt-in');
+await page.getByRole('button', { name: 'Pause automatic playback' }).click();
+await checkCues(1, 'pausing plays a cue');
 await sound.click();
 check(await sound.getAttribute('aria-pressed') === 'false', 'pointer mutes card sounds');
+await next.click();
+await checkCues(0, 'muting silences manual selection');
 
 await browser.close();
 server.close();
