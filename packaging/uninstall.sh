@@ -2,7 +2,7 @@
 #
 # Recall Uninstall Script
 #
-# Removes Recall integration from Claude Code, OpenCode, Pi, Grok, and omp. By
+# Removes Recall integration from Claude Code, OpenCode, Pi, Grok, Empryo, and omp. By
 # default preserves user data (~/.agents/Recall/ tree — DB, canonical
 # hooks/commands, backups, MEMORY artifacts). Use --purge to destroy runtime
 # state and databases while retaining user-authored identity and distilled memory.
@@ -39,6 +39,7 @@ PURGE=false
 NO_CONFIRM=false
 SKIP_OPENCODE=false
 SKIP_PI=false
+SKIP_EMPRYO=false
 SKIP_GROK=false
 SKIP_OMP=false
 
@@ -49,11 +50,13 @@ while [[ $# -gt 0 ]]; do
   --no-confirm) NO_CONFIRM=true ;;
   --skip-opencode) SKIP_OPENCODE=true ;;
   --skip-pi) SKIP_PI=true ;;
+  --skip-empryo) SKIP_EMPRYO=true ;;
   --skip-grok) SKIP_GROK=true ;;
   --skip-omp) SKIP_OMP=true ;;
   --no-gum) export RECALL_NO_GUM=1 ;;
   --help | -h)
     sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
+    echo "  --skip-empryo   Leave native Empryo MCP and skill links alone"
     exit 0
     ;;
   *)
@@ -63,6 +66,11 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
+
+if [[ "$PURGE" == true && "$SKIP_EMPRYO" == true && -f "$RECALL_DIR/empryo-links.json" ]]; then
+  log_error "Cannot purge the Empryo receipt with --skip-empryo. Omit one flag."
+  exit 1
+fi
 
 # Dry-run wrapper: when DRY_RUN is true, narrate the mutation instead of
 # executing it. Preserves quoted args by passing through "$@".
@@ -175,6 +183,11 @@ print_summary() {
   [[ "$PURGE" == "true" ]] && echo "Purge: YES (will destroy ~/.agents/Recall/ runtime tree and DB after preserving user MEMORY artifacts)"
   [[ "$SKIP_OPENCODE" == "true" ]] && echo "Skipping: OpenCode"
   [[ "$SKIP_PI" == "true" ]] && echo "Skipping: Pi"
+  if [[ "$SKIP_EMPRYO" == true ]]; then
+    echo "Skipping: Empryo (shared hooks still follow Claude removal)"
+  elif [[ -f "$RECALL_DIR/empryo-links.json" ]]; then
+    echo "Removing managed Empryo MCP and native skill links"
+  fi
   [[ "$SKIP_GROK" == "true" ]] && echo "Skipping: Grok"
   [[ "$SKIP_OMP" == "true" ]] && echo "Skipping: omp"
   echo ""
@@ -791,10 +804,17 @@ do_purge() {
 # ── Main ─────────────────────────────────────────────────────────────────────
 
 main() {
-  local lifecycle_failed=false
+  local lifecycle_failed=false empryo_failed=false
   print_summary
   confirm_or_exit
   confirm_purge_or_exit
+  if [[ "$SKIP_EMPRYO" != true && "$DRY_RUN" != true ]]; then
+    if ! recall_uninstall_empryo_platform; then
+      lifecycle_failed=true
+      empryo_failed=true
+      log_warn "Empryo cleanup incomplete; preserving install root"
+    fi
+  fi
 
   echo ""
   log_info "Removing quarterly age cron..."
@@ -895,7 +915,7 @@ main() {
   run_bun_unlink
   echo ""
 
-  if [[ "$PURGE" == "true" ]]; then
+  if [[ "$PURGE" == "true" && "$empryo_failed" != true ]]; then
     log_info "Purging install root + databases..."
     do_purge
     echo ""

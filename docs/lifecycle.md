@@ -21,7 +21,8 @@ Recall has three lifecycle actions — **install**, **update**, **uninstall** �
 | Fresh install — local tarball (Grok / Claude hooks / detected hosts) | Follow [Installation → Local tarball](installation.md#local-tarball) |
 | Fresh install — source / dev checkout | Follow [Installation → Source checkout](installation.md#source-checkout) |
 | Re-install / repair a broken install | `recall install` (tarball) or `./packaging/install.sh` (source) — both idempotent |
-| Upgrade to the latest release — source checkout | `recall update` (or `./packaging/update.sh`) |
+| First upgrade with Empryo on a legacy database | [Choose the source or tarball procedure](EMPRYO_INTEGRATION.md#first-upgrade) |
+| Upgrade to the latest release — source checkout | `recall update` (or `./packaging/update.sh`). For [Empryo with a pinned database](EMPRYO_INTEGRATION.md#first-upgrade), export `RECALL_DB_PATH` in this shell before either command. |
 | Upgrade a local-tarball install | Follow [Installation → Local tarball](installation.md#local-tarball) |
 | Just check for a newer release | `recall update --check` — or `/do-recall-update` in Claude Code |
 | Uninstall, keep your memory database | Follow [Installation → Uninstalling](installation.md#uninstalling) |
@@ -55,6 +56,8 @@ Both run the same canonical steps and are **idempotent** — re-running repairs 
 ---
 
 ## Update
+
+For [legacy Empryo installations](EMPRYO_INTEGRATION.md#first-upgrade), skip these commands on the first upgrade.
 
 > **Exit Claude Code / OpenCode / Pi first.** Updating reloads hooks and the `recall-mcp` server; a running session can hold stale state. `update.sh` warns you before it proceeds.
 

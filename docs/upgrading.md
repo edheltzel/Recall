@@ -18,6 +18,10 @@ If a personal rules file or project doc still references a `/Recall:*` command, 
 
 Existing omp skill links do not enable automatic capture. Build and link the native package using [omp Integration](OMP_INTEGRATION.md), then restart omp. Existing MCP configuration and skill links stay unchanged.
 
+## Before updating an older Empryo installation
+
+**If Empryo still points to a legacy database such as `~/.claude/memory.db`, skip both updater procedures below.** The old updater can move the database before it downloads the new checks. Follow the [Empryo first-upgrade procedure](EMPRYO_INTEGRATION.md#first-upgrade) instead.
+
 ## Check for a new release
 
 From inside Claude Code:

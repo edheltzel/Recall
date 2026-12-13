@@ -111,6 +111,7 @@ do_install() {
   [[ "$OPENCODE_DETECTED" == "true" ]] && STEP_TOTAL=$((STEP_TOTAL + 1))
   [[ "$PI_DETECTED" == "true" ]] && STEP_TOTAL=$((STEP_TOTAL + 1))
   [[ "$GROK_DETECTED" == "true" ]] && STEP_TOTAL=$((STEP_TOTAL + 1))
+  [[ "$EMPRYO_DETECTED" == "true" ]] && STEP_TOTAL=$((STEP_TOTAL + 1))
   [[ "$OMP_DETECTED" == "true" ]] && STEP_TOTAL=$((STEP_TOTAL + 1))
 
   # Pre-flight summary panel — shows what's about to happen and asks the
@@ -122,6 +123,7 @@ do_install() {
     [[ "$OPENCODE_DETECTED" == "true" ]] && _platforms+=("OpenCode")
     [[ "$PI_DETECTED" == "true" ]] && _platforms+=("Pi")
     [[ "$GROK_DETECTED" == "true" ]] && _platforms+=("Grok")
+    [[ "$EMPRYO_DETECTED" == "true" ]] && _platforms+=("Empryo")
     [[ "$OMP_DETECTED" == "true" ]] && _platforms+=("omp")
     local _plist
     _plist=$(IFS=", "; echo "${_platforms[*]:-(none — core install only)}")
@@ -245,6 +247,10 @@ do_install() {
     recall_install_pi_platform
   fi
 
+  if [[ "$EMPRYO_DETECTED" == "true" ]]; then
+    _step "Empryo" "Checking shared hooks, MCP and skills"
+    recall_install_empryo_platform install
+  fi
   if [[ "$GROK_DETECTED" == "true" ]]; then
     _step "Grok" "Configuring automatic lifecycle capture"
     recall_install_grok_platform
@@ -316,9 +322,14 @@ do_install() {
   [[ "$CLAUDE_CODE_DETECTED" == "true" ]] && echo "  ✓ Claude Code (MCP + hooks + CLAUDE.md)"
   [[ "$OPENCODE_DETECTED" == "true" ]] && echo "  ✓ OpenCode (MCP + plugins + agent)"
   [[ "$PI_DETECTED" == "true" ]] && echo "  ✓ Pi (native package + separate MCP adapter/config + AGENTS.md)"
+  [[ "$EMPRYO_DETECTED" == "true" ]] && echo "  • Empryo (inherited Claude hooks; see MCP status above)"
   echo ""
   echo "Next steps:"
   local step=1
+  if [[ "$EMPRYO_DETECTED" == "true" ]]; then
+    echo "  $step. Check /hooks, /mcp and /skills in Empryo"
+    step=$((step + 1))
+  fi
   if [[ "$CLAUDE_CODE_DETECTED" == "true" ]]; then
     echo "  $step. Restart Claude Code to load MCP server and hooks"
     step=$((step + 1))

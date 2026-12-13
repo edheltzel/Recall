@@ -11,7 +11,9 @@
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { execFileSync, spawnSync } from 'child_process';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'fs';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'fs';
 import { homedir, tmpdir } from 'os';
 import { join } from 'path';
 import { assertMetadataUnchanged, assertSafeTestDb, metadata } from '../../scripts/lib/e2e-isolation.js';
@@ -122,6 +124,9 @@ describe('npm package: shims resolve bundled scripts under a packaged layout', (
     binDir = join(stage, 'bin');
     mkdirSync(binDir, { recursive: true });
     symlinkSync(process.execPath, join(binDir, 'bun'));
+    symlinkSync(process.execPath, join(binDir, 'empryo'));
+    symlinkSync(join(pkgRoot,'dist/mcp-server.js'), join(binDir,'recall-mcp'));
+    symlinkSync('/usr/bin/true', join(binDir, 'crontab'));
     for (const command of ['node', 'npm']) {
       const executable = Bun.which(command);
       if (!executable) throw new Error(`${command} is required for the install harness`);
@@ -160,7 +165,7 @@ describe('npm package: shims resolve bundled scripts under a packaged layout', (
     expect(r.stdout).toContain('Recall Install Script');
   });
 
-  test('packaged install skips source bootstrap steps', () => {
+  test('packaged install skips bootstrap and connects Empryo MCP to inherited capture', async () => {
     const home = join(stage, 'install-home');
     const recallHome = join(home, '.agents', 'Recall');
     const dbPath = join(recallHome, 'recall.db');
@@ -186,6 +191,37 @@ describe('npm package: shims resolve bundled scripts under a packaged layout', (
     assertMetadataUnchanged(productionDb, productionBefore);
     if (r.status !== 0) throw new Error(`packaged install failed (${r.status})\n${output}`);
     expect(output).toContain('Packaged install');
+    expect(output).toContain('Empryo MCP: managed');
+    const config = JSON.parse(readFileSync(join(home,'.empryo/config.json'),'utf8'));
+    const server = config.mcpServers[0];
+    expect(server.env.RECALL_DB_PATH).toBe(dbPath);
+    const project = join(home,'fixture');
+    const folder = join(project,'.empryo/sessions/fixture');
+    mkdirSync(folder,{recursive:true});
+    const transcript_path = join(folder,'session.jsonl');
+    const turn = {tabId:'main',turnId:'one'};
+    const query = 'empryopackproof764';
+    writeFileSync(transcript_path, [
+      {k:'meta',v:1,id:'fixture',cwd:project},
+      {...turn,k:'user',ui:{content:'Remember ' + query}},
+      {...turn,k:'assistant',status:'complete',ui:{content:'Done.'}},
+    ].map(row => JSON.stringify(row)).join('\n') + '\n');
+    const isolated = {HOME:home, PATH:binDir + ':/usr/bin:/bin'};
+    const settings = JSON.parse(readFileSync(join(home, '.claude/settings.json'), 'utf8'));
+    const commands = [settings, config].flatMap(host => host.hooks?.Stop ?? [])
+      .flatMap(rule => rule.hooks ?? [rule]).filter(hook => hook.command?.includes('RecallExtract.ts'));
+    expect(commands).toHaveLength(1);
+    for (let i = 0; i < 2; i++) {
+      execFileSync('/bin/sh', ['-c', commands[0].command], {
+        env:isolated,cwd:project,input:JSON.stringify({hook_event_name:'Stop',cwd:project,session_id:'fixture',transcript_path}),stdio:'pipe',
+      });
+    }
+    const client = new Client({name:'recall-test',version:'1'});
+    try {
+      await client.connect(new StdioClientTransport({...server,env:{...isolated,...server.env},cwd:project}));
+      const result = await client.callTool({name:'memory_search',arguments:{query,table:'messages'}});
+      expect(JSON.stringify(result.content)).toContain('Found 1 result');
+    } finally { await client.close(); }
   }, 60_000);
 
   test('bundled package resolves uninstall.sh (dry-run, no mutation)', () => {

@@ -2,6 +2,7 @@
 // bytes and modes so a later failure can roll back every committed file.
 // User-facing migration behavior: docs/cli-reference.md#admin.
 
+import { empryoMigrationBlock } from '../../lib/empryo-mcp.js';
 import { closeDb, getDbPath } from '../db/connection.js';
 import { existsSync, mkdirSync, statSync, lstatSync, copyFileSync, renameSync, readFileSync } from 'fs';
 import { basename, dirname, isAbsolute, join } from 'path';
@@ -241,6 +242,12 @@ export function runMigrate(opts: MigrateOptions, home = recallUserHome()): void 
   if (fileIdentity(src) === fileIdentity(dest)) {
     console.log('Source and destination are identical — nothing to do.');
     return;
+  }
+
+  const blocked = empryoMigrationBlock(home);
+  if (blocked) {
+    console.error('Error: ' + blocked);
+    process.exit(1);
   }
 
   if (existsSync(dest)) {

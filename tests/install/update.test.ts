@@ -157,6 +157,7 @@ fi
       const harness = `
         set -e
         source ${JSON.stringify(UPDATE)}
+        step_auto_migrate() { :; }
         step_install_and_build() { :; }
         step_link_global() { :; }
         step_migrate() { :; }
@@ -170,6 +171,7 @@ fi
       const result = spawnSync('bash', ['-c', harness], {
         encoding: 'utf-8',
         cwd: REPO,
+        env: { HOME: tempRoot, PATH: process.env.PATH, CLAUDE_DIR: join(tempRoot, '.claude'), RECALL_DIR: join(tempRoot, '.agents/Recall') },
       });
 
       expect(result.status).not.toBe(0);
