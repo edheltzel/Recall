@@ -108,6 +108,8 @@ const docWidth = await page.evaluate(() => document.documentElement.scrollWidth)
 
 const setup = await page.locator('#install').locator('..').innerText();
 check(['Git', 'Bun', 'Node.js', 'npm'].every(tool => setup.includes(tool)), 'setup lists the source installer requirements');
+check(setup.includes('Claude Code') && setup.includes('plugin') &&
+  await page.getByRole('link', { name: 'Claude Code', exact: true }).count() === 1, 'Claude Code users see plugin setup before the command');
 check(await page.getByRole('link', { name: 'Cursor', exact: true }).count() === 1, 'Cursor has setup instructions');
 check(boxes.length > 0, 'install boxes found: ' + boxes.length);
 boxes.forEach((box, i) => {

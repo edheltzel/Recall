@@ -54,6 +54,7 @@
     .table tbody tr:last-child td { border-bottom: 1px solid var(--line); }
     #replay { min-width: 10ch; }
     .proof-controls button, #theme { min-height: 40px; }
+    #local-comparisons { overflow-wrap: anywhere; }
     .motions .cell .num { font-size: 22px; }
     .motions .cell__top { align-items: center; }
     .section .paper-card { padding: 20px; }
@@ -115,7 +116,11 @@
             <figure class="paper-card sheet"><figcaption class="bar between"><span class="stamp">Before</span><span class="mono muted">dd5b9b4</span></figcaption><a class="shot" target="_blank" rel="noopener"><img alt="Before"></a></figure>
             <figure class="paper-card sheet"><figcaption class="bar between"><span class="chip chip--ink">After</span><span class="mono muted">feat/picasso</span></figcaption><a class="shot" target="_blank" rel="noopener"><img alt="After"></a></figure>
           </div>
-          <p class="muted">Open a capture to see the full page. <a href="../DESIGN.md#local-comparisons">How to add local captures</a></p>
+          <details id="local-comparisons" class="muted">
+            <summary>How to add local captures</summary>
+            <p>Run <code>npm ci</code>, <code>npm run build</code> and <code>npm run preview</code> in <code>site/</code> at <code>dd5b9b4</code> and at the revision under test. Capture full-page PNGs of <code>/</code> or <code>/docs/</code> at the same width and theme in both builds.</p>
+            <p>Save pairs under <code>.agents/atlas/artifacts/picasso/screenshots/</code> in the checkout. Use <code>{home|docs}-{before|after}-{375|768|1280}[-dark][-reduced].png</code>, for example <code>home-after-375-dark.png</code>. Open this guide as a local file to compare them.</p>
+          </details>
           <p class="callout">At the same 508px width, the card file matched the original pixel for pixel in both themes.</p>
         </div>
       </div>

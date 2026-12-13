@@ -121,7 +121,7 @@ const hosts = supportedHosts.map(label => {
       <div><Cells items={safeguards} columns={2} mark="section" /></div>
     </Section>
 
-    <Section n="04" id="install" title="Install Recall" lede="Install Git, Bun and Node.js with npm. Run this command in a terminal, then run recall doctor to check the setup.">
+    <Section n="04" id="install" title="Install Recall" lede="Start with Git, Bun and Node.js with npm. For Claude Code, follow the plugin setup below instead of this command. After installation, run recall doctor.">
       <Cmd command={installCommand} />
       <div class="hosts">
         <h3>Choose your host</h3>
