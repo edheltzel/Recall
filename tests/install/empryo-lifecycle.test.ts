@@ -21,6 +21,8 @@ function shell(cmd: string) {
     stdio: 'pipe',
     env: {
       HOME: home,
+      RECALL_NO_GUM: '1',
+      RECALL_INSTALL_LOG: join(home, 'install.log'),
       RECALL_DIR: root,
       CLAUDE_DIR: join(home, '.claude'),
       RECALL_REPO_DIR: process.cwd(),
