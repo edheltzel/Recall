@@ -188,6 +188,7 @@ await checkCues(1, 'pausing plays a cue');
 await sound.click();
 check(await sound.getAttribute('aria-pressed') === 'false', 'pointer mutes card sounds');
 await next.click();
+await checkMatch(page, '142', 'manual selection still works while muted');
 await checkCues(0, 'muting silences manual selection');
 
 await browser.close();
