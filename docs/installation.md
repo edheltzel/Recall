@@ -193,7 +193,7 @@ Claude Code users must complete the plugin attach in [Claude Code Integration](C
 ./packaging/install.sh
 ```
 
-The script runs `bun install`, builds Recall, links `recall` / `recall-mcp`, and performs installer-owned setup. Later updates use `recall update`, which refreshes the checkout before rebuilding.
+The script runs `bun install`, builds Recall, links `recall` / `recall-mcp`, and performs installer-owned setup. For a [first Empryo upgrade with a legacy database](EMPRYO_INTEGRATION.md#first-upgrade), skip the old updater. Otherwise, `recall update` refreshes the checkout before rebuilding.
 
 ### Install flags
 
