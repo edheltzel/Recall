@@ -18,7 +18,7 @@
 
 Updates refresh enrolled installations only. Recall leaves manual, edited and disabled entries alone. Use `recall uninstall --skip-empryo` to keep native setup; shared hooks still follow Claude removal. Otherwise uninstall removes unchanged managed entries and links.
 
-**Database moves:** Keep the database in place. Both `recall migrate` and its dry run stop before making changes if Empryo has any global `recall-memory` registration (including manual and disabled entries) or if Recall cannot verify the config. Setup does not migrate Empryo databases.
+**Database moves:** Keep the database in place. Both `recall migrate` and its dry run stop before making changes if Empryo has any global `recall-memory` registration (including manual and disabled entries) or if Recall cannot verify the config. Install and update apply the same check before moving a legacy database. Uninstall cannot combine `--purge` with `--skip-empryo` while the skill receipt exists.
 
 ### Manual fallback
 

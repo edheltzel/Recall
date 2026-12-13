@@ -67,6 +67,11 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
+if [[ "$PURGE" == true && "$SKIP_EMPRYO" == true && -f "$RECALL_DIR/empryo-links.json" ]]; then
+  log_error "Cannot purge the Empryo receipt with --skip-empryo. Omit one flag."
+  exit 1
+fi
+
 # Dry-run wrapper: when DRY_RUN is true, narrate the mutation instead of
 # executing it. Preserves quoted args by passing through "$@".
 run() {

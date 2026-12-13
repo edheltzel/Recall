@@ -131,3 +131,20 @@ test('uninstall preview and skip preserve enrollment', () => {
   shell(remove);
   expect(existsSync(skill)).toBe(false);
 });
+
+test('legacy migration stops before moving an Empryo database or sidecars', () => {
+  const db = join(home, '.claude/memory.db');
+  writeFileSync(config, JSON.stringify({mcpServers:{'recall-memory':{env:{RECALL_DB_PATH:db}}}}));
+  for (const ext of ['', '-wal', '-shm']) writeFileSync(db+ext,'fixture');
+  expect(() => shell('recall_auto_migrate')).toThrow();
+  for (const ext of ['', '-wal', '-shm']) expect(readFileSync(db+ext,'utf8')).toBe('fixture');
+});
+
+test('relative database overrides become literal absolute paths and restore recovers the settings', () => {
+  const raw = '{"theme":"dark"}';
+  writeFileSync(config,raw);
+  shell('export RECALL_DB_PATH=data/./recall.db; recall_create_backup; '+install);
+  expect(JSON.parse(read()).mcpServers[0].env.RECALL_DB_PATH).toBe(process.cwd()+'/data/./recall.db');
+  shell('_confirm() { return 0; }; recall_do_restore');
+  expect(read()).toBe(raw);
+});

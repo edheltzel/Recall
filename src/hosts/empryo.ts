@@ -1,36 +1,13 @@
-import { existsSync, readFileSync } from 'fs';
+import { existsSync } from 'fs';
 import { join } from 'path';
-import { parseJsonc } from '../../lib/jsonc-mcp.js';
+import { expandDbPathTilde } from '../../hooks/lib/db-path.js';
 import {
-  empryoConfig,
+  readRegistration,
   enrollment,
   inheritedStop,
-  inspectEmpryo,
   sharedSkill,
   skillNames,
 } from '../../lib/empryo-mcp.js';
-
-function readRegistration(home: string) {
-  let raw: string;
-  try {
-    raw = readFileSync(empryoConfig(home), 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    raw = '{}';
-  }
-  const config = parseJsonc(raw);
-  return {config, scan: inspectEmpryo(config)};
-}
-
-export function empryoMigrationBlock(home: string): string | undefined {
-  try {
-    if (readRegistration(home).scan.status !== 'absent') {
-      return 'Database migration is not supported while Empryo has a global recall-memory registration. Keep the current database in place.';
-    }
-  } catch {
-    return 'Cannot verify Empryo registration. Check ~/.empryo/config.json before migrating.';
-  }
-}
 
 export function probeEmpryo(home: string, root: string, db: string) {
   const enrolled = existsSync(enrollment(root));
@@ -38,7 +15,8 @@ export function probeEmpryo(home: string, root: string, db: string) {
   try {
     const {config, scan} = readRegistration(home);
     if (!enrolled && scan.status === 'absent') return checks;
-    const mismatch = !scan.remote && (scan.db ?? join(root, 'recall.db')) !== db;
+    const configured = typeof scan.db === 'string' ? expandDbPathTilde(scan.db, home) : join(root, 'recall.db');
+    const mismatch = !scan.remote && configured !== db;
     const missing =
       scan.status === 'managed' &&
       scan.paths &&
@@ -58,7 +36,7 @@ export function probeEmpryo(home: string, root: string, db: string) {
         ? 'Claude Stop configured; confirm /hooks'
         : 'Check disabled hooks, Claude Stop and recall on PATH',
     });
-    if (db !== join(root, 'recall.db') || (scan.db && scan.db !== join(root, 'recall.db'))) {
+    if (db !== join(root, 'recall.db') || configured !== join(root, 'recall.db')) {
       checks.push({
         label: 'Empryo hook database',
         status: 'INFO',

@@ -92,6 +92,28 @@ export function inspectEmpryo(config: unknown) {
   return { status, remote, db, paths, replace };
 }
 
+export function readRegistration(home: string) {
+  let raw: string;
+  try {
+    raw = readFileSync(empryoConfig(home), 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    raw = '{}';
+  }
+  const config = parseJsonc(raw);
+  return {config, scan: inspectEmpryo(config)};
+}
+
+export function empryoMigrationBlock(home: string): string | undefined {
+  try {
+    if (readRegistration(home).scan.status !== 'absent') {
+      return 'Database migration is not supported while Empryo has a global recall-memory registration. Keep the current database in place.';
+    }
+  } catch {
+    return 'Cannot verify Empryo registration. Check ~/.empryo/config.json before migrating.';
+  }
+}
+
 function checkConfigPath(file: string) {
   for (const path of [dirname(file), file]) {
     if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink())
@@ -222,7 +244,21 @@ export function reconcileEmpryo(
       return write;
     };
     const config = text === raw ? undefined : stage(file, text);
-    const recordLinks = mode !== 'remove' && prior !== next ? stage(receipt, next) : undefined;
+    let recorded = prior;
+    if (changes.some(change => change.add)) {
+      recorded = JSON.stringify([...new Set([...owned, ...keep])]);
+      if (recorded !== prior) {
+        const pending = stage(receipt, recorded);
+        if (contents(receipt) !== prior) throw Error('Empryo receipt changed');
+        pending.commit();
+        undo.push(() => {
+          if (!pending.matchesTarget()) return;
+          if (prior === undefined) unlinkSync(receipt);
+          else stage(receipt, prior).commit();
+        });
+      }
+    }
+    const recordLinks = mode !== 'remove' && recorded !== next ? stage(receipt, next) : undefined;
     for (const { link, target, add } of changes) {
       if (add) {
         mkdirSync(dirname(link), { recursive: true });
@@ -237,7 +273,7 @@ export function reconcileEmpryo(
       }
     }
     checkConfigPath(file);
-    if (contents(file) !== original || contents(receipt) !== prior) throw Error('Empryo files changed');
+    if (contents(file) !== original || contents(receipt) !== recorded) throw Error('Empryo files changed');
     if (config) {
       config.commit();
       undo.push(() => {

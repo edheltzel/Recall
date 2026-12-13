@@ -2,7 +2,7 @@
 // bytes and modes so a later failure can roll back every committed file.
 // User-facing migration behavior: docs/cli-reference.md#admin.
 
-import { empryoMigrationBlock } from '../hosts/empryo.js';
+import { empryoMigrationBlock } from '../../lib/empryo-mcp.js';
 import { closeDb, getDbPath } from '../db/connection.js';
 import { existsSync, mkdirSync, statSync, lstatSync, copyFileSync, renameSync, readFileSync } from 'fs';
 import { basename, dirname, isAbsolute, join } from 'path';

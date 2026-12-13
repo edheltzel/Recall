@@ -143,6 +143,7 @@ if [[ -z "${FILES_TO_BACKUP+x}" ]]; then
     "$OPENCODE_CONFIG_DIR/opencode.json"
     "$PI_CONFIG_DIR/mcp.json"
     "$PI_CONFIG_DIR/AGENTS.md"
+    "$HOME/.empryo/config.json"
     "$GROK_CONFIG_DIR/hooks/RecallLifecycle.json"
   )
 fi
@@ -864,6 +865,10 @@ recall_backup_file() {
   local destination="$2"
   local filename
   filename="$(basename "$file")"
+  if [[ "$file" == "$HOME/.empryo/config.json" ]]; then
+    [[ ! -L "$file" && ! -L "$HOME/.empryo" ]] || return 0
+    filename=empryo-config.json
+  fi
   if [[ "$filename" == "RecallLifecycle.json" && -L "$file" ]]; then
     cp -pL "$file" "$destination/$filename"
     readlink "$file" >"$destination/$filename.symlink-target"
@@ -1127,6 +1132,13 @@ recall_do_restore() {
 
     local target
     case "$filename" in
+      empryo-config.json)
+        target="$HOME/.empryo/config.json"
+        if [[ -L "$target" || -L "$HOME/.empryo" ]]; then
+          log_error "Refusing to restore symlinked Empryo config"
+          return 1
+        fi
+        ;;
       .claude.json)
         target="$HOME/.claude.json"
         ;;
@@ -2087,6 +2099,11 @@ recall_auto_migrate() {
     return 0
   fi
 
+  EMPRYO_LIB="${_RECALL_JSONC_LIB%/*}/empryo-mcp.ts" bun -e '
+    const { empryoMigrationBlock } = await import(process.env.EMPRYO_LIB);
+    const reason = empryoMigrationBlock(process.env.HOME);
+    if (reason) { console.error(reason); process.exit(1); }' || return 1
+
   log_info "Auto-migrating legacy database: $source → $target"
 
   # Refuse to migrate if a process has the DB open. SQLite WAL mode lets
@@ -2161,6 +2178,7 @@ recall_install_empryo_platform() {
   if [[ "$mode" != install && ! -f "$RECALL_DIR/empryo-links.json" ]]; then return 0; fi
   _recall_mcp_paths
   recall_resolve_db_path db
+  [[ "$db" == /* ]] || db="$PWD/$db"
   EMPRYO_LIB="${_RECALL_JSONC_LIB%/*}/empryo-mcp.ts" MODE="$mode" ROOT="$RECALL_DIR" DB="$db" SERVER="$mem_mcp_path" BUN_EXE="$bun_path" "$bun_path" -e '
     const e = process.env;
     const { reconcileEmpryo, inheritedStop } = await import(e.EMPRYO_LIB);
