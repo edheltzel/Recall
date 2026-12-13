@@ -27,7 +27,7 @@ export RECALL_DB_PATH="$HOME/.claude/memory.db"
 test -f "$RECALL_DB_PATH" && test -f lib/empryo-mcp.ts && ./packaging/install.sh
 ```
 
-Check the database path in `recall doctor` before restarting clients. The guard checks global settings only. Check project-level Empryo registrations manually before any database move.
+Before restarting Empryo, follow [Custom database](#custom-database) to forward the same pinned path to hooks in your launcher. Check the database path in `recall doctor`. The guard checks global settings only. Check project-level Empryo registrations manually before any database move.
 
 **Database moves:** Keep the database in place. Both `recall migrate` and its dry run stop before making changes if Empryo has any global `recall-memory` registration (including manual and disabled entries) or if Recall cannot verify the config. Install and update apply the same check before moving a legacy database. Uninstall cannot combine `--purge` with `--skip-empryo` while the skill receipt exists.
 

@@ -83,6 +83,8 @@ survives as a single entry.
 
 ### Updating
 
+If Empryo uses a legacy database, follow the [first-upgrade procedure](docs/EMPRYO_INTEGRATION.md#first-upgrade) instead of the updater below.
+
 From inside Claude Code, `/do-recall-update` prints the current vs. latest
 release and the exact command to run. From a shell:
 
