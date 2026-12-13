@@ -1071,7 +1071,7 @@ recall_list_backups() {
 
 recall_check_empryo_restore() {
   local file="$HOME/.empryo/config.json"
-  if [[ -L "$HOME/.empryo" || -L "$file" || ( -e "$file" && ! -f "$file" ) ]]; then
+  if [[ -L "$HOME/.empryo" || ( -e "$HOME/.empryo" && ! -d "$HOME/.empryo" ) || -L "$file" || ( -e "$file" && ! -f "$file" ) ]]; then
     log_error "Refusing to restore unsafe Empryo config"
     return 1
   fi
@@ -2113,12 +2113,6 @@ recall_auto_migrate() {
     const reason = empryoMigrationBlock(process.env.HOME);
     if (reason) { console.error(reason); process.exit(1); }' || return 1
 
-  if [[ "${1:-}" == "--dry-run" ]]; then
-    echo "  [dry-run] would migrate $source → $target"
-    return 0
-  fi
-  log_info "Auto-migrating legacy database: $source → $target"
-
   # Refuse to migrate if a process has the DB open. SQLite WAL mode lets
   # readers and writers coexist, but moving a file out from under an active
   # connection corrupts the WAL pointer. lsof's absence is treated as
@@ -2130,6 +2124,12 @@ recall_auto_migrate() {
       return 1
     fi
   fi
+
+  if [[ "${1:-}" == "--dry-run" ]]; then
+    echo "  [dry-run] would migrate $source → $target"
+    return 0
+  fi
+  log_info "Auto-migrating legacy database: $source → $target"
 
   # Pre-migration snapshot. Source DB + sidecars + relevant configs go into
   # $BACKUP_DIR/pre-migrate/ before any state change.

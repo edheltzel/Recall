@@ -1,4 +1,4 @@
-import { existsSync } from 'fs';
+import { existsSync, statSync } from 'fs';
 import { isAbsolute, join } from 'path';
 import { expandDbPathTilde } from '../../hooks/lib/db-path.js';
 import {
@@ -9,6 +9,13 @@ import {
   skillNames,
 } from '../../lib/empryo-mcp.js';
 
+function sameDatabase(a: string, b: string) {
+  if (a === b) return true;
+  const first = statSync(a, {bigint:true, throwIfNoEntry:false});
+  const second = statSync(b, {bigint:true, throwIfNoEntry:false});
+  return !!first && first.dev === second?.dev && first.ino === second.ino;
+}
+
 export function probeEmpryo(home: string, root: string, db: string) {
   const enrolled = existsSync(enrollment(root));
   const checks: { label: string; status: 'WARN' | 'INFO' | 'PASS'; message: string }[] = [];
@@ -17,7 +24,7 @@ export function probeEmpryo(home: string, root: string, db: string) {
     if (!enrolled && scan.status === 'absent') return checks;
     const configured = typeof scan.db === 'string' ? expandDbPathTilde(scan.db, home) : join(root, 'recall.db');
     const cliPath = isAbsolute(db) ? db : process.cwd() + '/' + db;
-    const mismatch = !scan.remote && configured !== cliPath;
+    const mismatch = !scan.remote && scan.status !== 'disabled' && !sameDatabase(configured, cliPath);
     const missing =
       scan.status === 'managed' &&
       scan.paths &&

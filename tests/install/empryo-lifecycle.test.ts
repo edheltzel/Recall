@@ -169,3 +169,9 @@ test('restore checks symlink conflicts before touching Claude settings', () => {
   expect(() => shell('_confirm() { return 0; }; recall_do_restore')).toThrow();
   expect(readFileSync(claude,'utf8')).toBe('{"later":true}');
 });
+
+test('a blocked post-pull update retries even at the latest version', () => {
+  const harness = 'source packaging/update.sh; current_version() { echo 1; }; latest_release_tag() { echo v1; }; latest_release_notes() { :; }; ';
+  expect(() => shell(harness + 'step_auto_migrate() { return 1; }; run_post_pull_steps')).toThrow();
+  expect(shell(harness + 'step_version_check; echo retrying')).toContain('retrying');
+});

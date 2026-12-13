@@ -38,6 +38,7 @@ RELEASES_API="https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/l
 
 # ── Flags ────────────────────────────────────────────────────────────────────
 
+UPDATE_PENDING="$RECALL_DIR/.update-pending"
 CHECK_ONLY=false
 DRY_RUN=false
 FORCE=false
@@ -185,7 +186,7 @@ step_version_check() {
   echo "Current: v$cur_norm"
   echo "Latest:  v$latest_norm"
 
-  if [[ "$cur_norm" == "$latest_norm" ]] && [[ "$FORCE" != "true" ]]; then
+  if [[ "$cur_norm" == "$latest_norm" && "$FORCE" != true && ! -d "$UPDATE_PENDING" ]]; then
     log_success "Recall is up to date at v$cur_norm."
     echo "(Pass --force to re-run update anyway.)"
     exit 0
@@ -481,6 +482,7 @@ step_report() {
 # ── Main ─────────────────────────────────────────────────────────────────────
 
 run_post_pull_steps() {
+  run mkdir -p "$UPDATE_PENDING"
   step_auto_migrate
   step_install_and_build
   step_link_global
@@ -490,6 +492,7 @@ run_post_pull_steps() {
   step_verify
   step_refresh_age_cron
   run recall_install_empryo_platform update
+  run rmdir "$UPDATE_PENDING"
   step_report
 }
 
