@@ -170,11 +170,13 @@ test('restore checks symlink conflicts before touching Claude settings', () => {
   expect(readFileSync(claude,'utf8')).toBe('{"later":true}');
 });
 
-test('a blocked post-pull update retries even at the latest version', () => {
-  const harness = 'source packaging/update.sh; current_version() { echo 1; }; latest_release_tag() { echo v1; }; latest_release_notes() { :; }; ';
-  writeFileSync(join(home, '.claude/memory.db'),'fixture');
+test('a blocked update cannot advance the checkout before setup', () => {
+  const trace = join(home, 'pulled');
+  writeFileSync(join(home, '.claude/memory.db'), 'fixture');
   writeFileSync(config, JSON.stringify({mcpServers:{'recall-memory':{command:'custom'}}}));
-  expect(() => shell(harness + 'run_post_pull_steps')).toThrow();
-  writeFileSync(config, '{}');
-  expect(shell(harness + 'step_version_check; echo retrying')).toContain('retrying');
+  const harness = 'source packaging/update.sh; step_version_check() { :; }; step_confirm() { :; }; step_backup() { :; }; step_fetch_and_pull() { touch "$HOME/pulled"; }; run_post_pull_steps() { :; }; main';
+  expect(() => shell(harness)).toThrow();
+  expect(existsSync(trace)).toBe(false);
+  shell('export RECALL_DB_PATH="$HOME/.claude/memory.db"; ' + harness);
+  expect(existsSync(trace)).toBe(true);
 });

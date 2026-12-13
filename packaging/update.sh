@@ -185,7 +185,7 @@ step_version_check() {
   echo "Current: v$cur_norm"
   echo "Latest:  v$latest_norm"
 
-  if [[ "$cur_norm" == "$latest_norm" && "$FORCE" != true && -z "$(recall_legacy_source "$(recall_resolve_db_path)")" ]]; then
+  if [[ "$cur_norm" == "$latest_norm" ]] && [[ "$FORCE" != "true" ]]; then
     log_success "Recall is up to date at v$cur_norm."
     echo "(Pass --force to re-run update anyway.)"
     exit 0
@@ -481,7 +481,6 @@ step_report() {
 # ── Main ─────────────────────────────────────────────────────────────────────
 
 run_post_pull_steps() {
-  step_auto_migrate
   step_install_and_build
   step_link_global
   step_migrate
@@ -521,6 +520,7 @@ main() {
 
   step_confirm
   step_backup
+  step_auto_migrate
   step_fetch_and_pull
   run_post_pull_steps
 }

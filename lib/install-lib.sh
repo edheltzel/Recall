@@ -2084,8 +2084,9 @@ recall_finalize_install() {
 # the regular install-flow functions (recall_configure_mcp,
 # recall_configure_opencode_mcp, recall_configure_pi_mcp) — auto_migrate's
 # job is just data movement.
-recall_legacy_source() {
-  local target="$1"
+recall_auto_migrate() {
+  local target
+  target="$(recall_resolve_db_path)"
 
   # Already at canonical location → nothing to migrate.
   if [[ -f "$target" ]]; then
@@ -2101,13 +2102,6 @@ recall_legacy_source() {
     source="$CLAUDE_DIR/memory.db"
   fi
 
-  printf '%s' "$source"
-}
-
-recall_auto_migrate() {
-  local target source
-  target="$(recall_resolve_db_path)"
-  source="$(recall_legacy_source "$target")"
   [[ -n "$source" ]] || return 0
 
   EMPRYO_LIB="${_RECALL_JSONC_LIB%/*}/empryo-mcp.ts" bun -e '

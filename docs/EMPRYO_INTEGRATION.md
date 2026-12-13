@@ -18,7 +18,7 @@
 
 Updates refresh enrolled installations only. Recall leaves manual, edited and disabled entries alone. Use `recall uninstall --skip-empryo` to keep native setup; shared hooks still follow Claude removal. Otherwise uninstall removes unchanged managed entries and links.
 
-**First upgrade from an older checkout:** If Empryo uses the legacy database, do not start with the old updater. It can move the database before fetching the new code. Stop Recall clients, back up the database and sidecars, then run `git pull --ff-only origin main` from a clean Recall main checkout containing the released fix upstream. Confirm the checkout includes `lib/empryo-mcp.ts` before running `./packaging/install.sh`. Set `RECALL_DB_PATH` to the existing file to keep using it in place.
+**First upgrade from an older checkout:** If Empryo uses the legacy database, do not start with the old updater. It can move the database before fetching the new code. Stop Recall clients, back up the database and sidecars, then run `git pull --ff-only origin main` from a clean Recall main checkout after the fix is released. Confirm the checkout includes `lib/empryo-mcp.ts` before running `./packaging/install.sh`. Set `RECALL_DB_PATH` to the existing file to keep using it in place.
 
 **Database moves:** Keep the database in place. Both `recall migrate` and its dry run stop before making changes if Empryo has any global `recall-memory` registration (including manual and disabled entries) or if Recall cannot verify the config. Install and update apply the same check before moving a legacy database. Uninstall cannot combine `--purge` with `--skip-empryo` while the skill receipt exists.
 
