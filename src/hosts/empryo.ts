@@ -1,4 +1,4 @@
-import { existsSync, statSync } from 'fs';
+import { existsSync, realpathSync } from 'fs';
 import { isAbsolute, join } from 'path';
 import { expandDbPathTilde } from '../../hooks/lib/db-path.js';
 import {
@@ -11,9 +11,7 @@ import {
 
 function sameDatabase(a: string, b: string) {
   if (a === b) return true;
-  const first = statSync(a, {bigint:true, throwIfNoEntry:false});
-  const second = statSync(b, {bigint:true, throwIfNoEntry:false});
-  return !!first && first.dev === second?.dev && first.ino === second.ino;
+  return existsSync(a) && existsSync(b) && realpathSync.native(a) === realpathSync.native(b);
 }
 
 export function probeEmpryo(home: string, root: string, db: string) {

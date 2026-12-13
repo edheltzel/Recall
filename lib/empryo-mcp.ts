@@ -253,11 +253,6 @@ export function reconcileEmpryo(
         const pending = stage(receipt, recorded);
         if (contents(receipt) !== prior) throw Error('Empryo receipt changed');
         pending.commit();
-        undo.push(() => {
-          if (!pending.matchesTarget()) return;
-          if (prior === undefined) unlinkSync(receipt);
-          else stage(receipt, prior).commit();
-        });
       }
     }
     const recordLinks = mode !== 'remove' && recorded !== next ? stage(receipt, next) : undefined;

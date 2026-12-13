@@ -172,6 +172,9 @@ test('restore checks symlink conflicts before touching Claude settings', () => {
 
 test('a blocked post-pull update retries even at the latest version', () => {
   const harness = 'source packaging/update.sh; current_version() { echo 1; }; latest_release_tag() { echo v1; }; latest_release_notes() { :; }; ';
-  expect(() => shell(harness + 'step_auto_migrate() { return 1; }; run_post_pull_steps')).toThrow();
+  writeFileSync(join(home, '.claude/memory.db'),'fixture');
+  writeFileSync(config, JSON.stringify({mcpServers:{'recall-memory':{command:'custom'}}}));
+  expect(() => shell(harness + 'run_post_pull_steps')).toThrow();
+  writeFileSync(config, '{}');
   expect(shell(harness + 'step_version_check; echo retrying')).toContain('retrying');
 });
