@@ -43,7 +43,7 @@ const safeguards = [
 ];
 const hosts = supportedHosts.map(label => {
   const page = pages.find(p => p.id.startsWith('integrations/') && p.label === label);
-  return { label, href: page && pageUrl(page) };
+  return { label, href: page ? pageUrl(page) : installHref };
 });
 ---
 
@@ -121,13 +121,13 @@ const hosts = supportedHosts.map(label => {
       <div><Cells items={safeguards} columns={2} mark="section" /></div>
     </Section>
 
-    <Section n="04" id="install" title="Install Recall" lede="With Git and Bun installed, run this command in a terminal. Then run recall doctor to check the setup.">
+    <Section n="04" id="install" title="Install Recall" lede="Install Git, Bun and Node.js with npm. Run this command in a terminal, then run recall doctor to check the setup.">
       <Cmd command={installCommand} />
       <div class="hosts">
         <h3>Choose your host</h3>
-        <p>Some hosts capture sessions automatically. Others provide skills or accept text you supply.</p>
+        <p>See the <a href={installHref}>installation guide</a> or choose a host for setup instructions.</p>
         <ul class="tags">
-          {hosts.map(({ label, href }) => <li>{href ? <a class="tag" href={href}>{label}</a> : <span class="tag">{label} · skills only</span>}</li>)}
+          {hosts.map(({ label, href }) => <li><a class="tag" href={href}>{label}</a></li>)}
         </ul>
       </div>
     </Section>

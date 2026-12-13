@@ -12,6 +12,12 @@ Shared building blocks for every project website. Plain CSS first, so the same c
 | `react/patterns.tsx` | `SiteHeader`, `Hero`, `Section`, `Cells`, `Closing`, `SiteFooter`, `themeScript` for Next.js. Server components, no client code. |
 | `astro/*.astro` | The same seven pieces for Astro, using slots. |
 
+## Required skin for both frameworks
+
+This copy of `tokens.css` reads Recall's palette. Copy [the skin](../../src/styles/landing/tokens.css) alongside it as `skin.css` and import it after the pattern styles, or map the roles to your own palette before use. [Recall's base stylesheet](../../src/styles/landing/base.css) shows the import order and reduced-motion rules. Keep a visible keyboard outline for inputs as in the [guide](../index.html).
+
+The two sample theme helpers assume readable storage containing only `light`, `dark` or no value. For Auto and blocked storage, follow [Recall's pre-paint script](../../src/components/landing/ThemeScript.astro) instead.
+
 ## Adopt in Next.js
 
 1. Copy `design/patterns` into the project, for example to `src/design`.

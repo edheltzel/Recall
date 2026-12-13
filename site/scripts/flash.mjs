@@ -50,6 +50,10 @@ function themeOf(rgb) {
   return '';
 }
 
+function matchesPalette({ paper, ink }, theme) {
+  return themeOf(parse(paper)) === theme && themeOf(parse(ink)) === (theme === 'light' ? 'dark' : 'light');
+}
+
 const cases = [
   { system: 'light', saved: 'dark', expect: 'dark' },
   { system: 'dark', saved: 'light', expect: 'light' },
@@ -71,6 +75,18 @@ let failed = false;
 const lines = [];
 
 for (const pagePath of pages) {
+  if (pagePath !== '/') {
+    const page = await browser.newPage({ javaScriptEnabled: false, colorScheme: 'dark' });
+    await page.goto(base + pagePath);
+    const colours = await page.evaluate(() => {
+      const style = getComputedStyle(document.body);
+      return { paper: style.backgroundColor, ink: style.color };
+    });
+    const ok = matchesPalette(colours, 'light');
+    if (!ok) failed = true;
+    lines.push(`${ok ? 'ok  ' : 'FAIL'} ${pagePath} no scripts: Nimbus light fallback, ${colours.ink} on ${colours.paper}`);
+    await page.close();
+  }
   for (const item of cases) {
     const context = await browser.newContext({
       viewport: { width: 1280, height: 800 },
@@ -87,12 +103,12 @@ for (const pagePath of pages) {
       } catch (e) {}
       window.__frames = [];
       const sample = () => {
-        const cs = getComputedStyle(document.body || document.documentElement);
-        window.__frames.push({
-          t: performance.now(),
-          theme: document.documentElement.dataset.theme || '',
-          bg: cs.backgroundColor,
-        });
+        if (document.body) {
+          const style = getComputedStyle(document.body);
+          if (style.backgroundColor !== 'rgba(0, 0, 0, 0)') {
+            window.__frames.push({ paper: style.backgroundColor, ink: style.color });
+          }
+        }
         requestAnimationFrame(sample);
       };
       requestAnimationFrame(sample);
@@ -111,22 +127,17 @@ for (const pagePath of pages) {
         frames: window.__frames,
       };
     });
-    const painted = result.frames.filter((frame) => result.firstPaint != null && frame.t >= result.firstPaint);
-    const wrong = painted.filter((frame) => {
-      const seen = themeOf(parse(frame.bg)) || frame.theme;
-      return seen !== item.expect;
-    });
-    const late = result.themeAt != null && result.firstPaint != null && result.themeAt > result.firstPaint;
+    const wrong = result.frames.filter(frame => !matchesPalette(frame, item.expect));
+    const late = result.themeAt == null || result.firstPaint == null || result.themeAt > result.firstPaint;
     const label = `${pagePath} system=${item.system} saved=${item.saved || 'none'} expect=${item.expect}`;
-    const palette = themeOf(parse(result.paper)) === item.expect &&
-      themeOf(parse(result.ink)) === (item.expect === 'light' ? 'dark' : 'light');
-    const mismatch = wrong.length || late || result.theme !== item.expect || !palette;
+    const palette = matchesPalette(result, item.expect);
+    const mismatch = !result.frames.length || wrong.length || late || result.theme !== item.expect || !palette;
     if (mismatch) failed = true;
     lines.push(
       `${mismatch ? 'FAIL' : 'ok  '} ${label} themeAt=${
         result.themeAt == null ? 'n/a' : result.themeAt.toFixed(0) + 'ms'
-      } firstPaint=${result.firstPaint == null ? 'n/a' : result.firstPaint.toFixed(0)}ms painted=${
-        painted.length
+      } firstPaint=${result.firstPaint == null ? 'n/a' : result.firstPaint.toFixed(0)}ms sampled=${
+        result.frames.length
       } wrong=${wrong.length} palette=${palette ? 'ok' : 'wrong'}`,
     );
     await context.close();

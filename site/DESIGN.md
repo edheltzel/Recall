@@ -174,3 +174,7 @@ Recall uses warm paper and dark slate. An amber dot sits beside the Recall wordm
 | Hero timing | A discrete selection every six seconds, not a continuous conveyor. Keep the existing lift and fade. The first match is readable without JavaScript. Next selects a match and pauses playback. Reduced motion stops automatic playback; focus, hover, an offscreen figure or a hidden tab also suspend it. |
 | Sound | Off by default. The labelled sound button opts in for this page. Only a direct catalog action may play a card, pause or resume cue. Automatic rotation and hover stay silent. |
 | Voice | Name the command, show what it returns, explain what persists. Say when a record is an example. |
+
+### Local comparisons
+
+The guide works without screenshots. To compare builds, run `npm ci`, `npm run build` and `npm run preview` in `site/` at `dd5b9b4` and at the revision under test. Capture full-page PNGs of `/` or `/docs/` at the same width and theme in both builds. Put the pairs in `.agents/atlas/artifacts/picasso/screenshots/` at the checkout root and open `site/design/index.html` as a file. Use `{home|docs}-{before|after}-{375|768|1280}[-dark][-reduced].png`, for example `home-after-375-dark.png`. These local captures stay out of Git and the public site.

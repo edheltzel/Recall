@@ -198,8 +198,3 @@
   background: var(--ink);
   color: var(--page);
 }
-
-.hosts span {
-  border-color: var(--edge);
-  color: var(--muted);
-}
