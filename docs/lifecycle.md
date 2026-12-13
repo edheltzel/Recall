@@ -22,7 +22,7 @@ Recall has three lifecycle actions — **install**, **update**, **uninstall** �
 | Fresh install — source / dev checkout | Follow [Installation → Source checkout](installation.md#source-checkout) |
 | Re-install / repair a broken install | `recall install` (tarball) or `./packaging/install.sh` (source) — both idempotent |
 | First upgrade with Empryo on a legacy database | [Choose the source or tarball procedure](EMPRYO_INTEGRATION.md#first-upgrade) |
-| Upgrade to the latest release — source checkout | `recall update` (or `./packaging/update.sh`) |
+| Upgrade to the latest release — source checkout | `recall update` (or `./packaging/update.sh`). For [Empryo with a pinned database](EMPRYO_INTEGRATION.md#first-upgrade), export `RECALL_DB_PATH` in this shell before either command. |
 | Upgrade a local-tarball install | Follow [Installation → Local tarball](installation.md#local-tarball) |
 | Just check for a newer release | `recall update --check` — or `/do-recall-update` in Claude Code |
 | Uninstall, keep your memory database | Follow [Installation → Uninstalling](installation.md#uninstalling) |
