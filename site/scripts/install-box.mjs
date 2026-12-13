@@ -134,7 +134,7 @@ await page.mouse.move(0, 0);
 await page.locator('.tour').blur();
 await page.clock.fastForward(6500);
 await checkMatch(page, '87', 'pause holds the current result without focus or hover');
-const controls = ['.cp', '.btn', '.ghost', '.next-record', '.tour'];
+const controls = ['.cp', '.btn', '.ghost', '.next-record', '.tour', '.card-sound'];
 await page.locator('.top .theme-toggle').focus();
 for (const selector of controls) {
   await page.keyboard.press('Tab');
@@ -149,9 +149,14 @@ const inOrder = await page.locator('.hero').evaluate((hero, selectors) => {
   });
 }, controls);
 check(inOrder, 'mobile controls follow visual order across and down');
-await page.keyboard.press('Shift+Tab');
-await page.keyboard.press('Enter');
+const sound = page.getByRole('button', { name: 'Card sounds' });
+check(await sound.getAttribute('aria-pressed') === 'false', 'card sounds start muted');
+await page.keyboard.press('Space');
+check(await sound.getAttribute('aria-pressed') === 'true', 'keyboard enables card sounds');
+await page.getByRole('button', { name: 'Show next search result' }).press('Enter');
 await checkMatch(page, '142', 'keyboard selection lifts the matching card');
+await sound.click();
+check(await sound.getAttribute('aria-pressed') === 'false', 'pointer mutes card sounds');
 
 await browser.close();
 server.close();

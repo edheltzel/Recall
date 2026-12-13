@@ -204,6 +204,7 @@ h1 .l3{
 }
 
 .catalog{
+  container-type: inline-size;
   position: relative;
   grid-column: 2;
   grid-row: 1 / 4;
@@ -290,8 +291,9 @@ h1 .l3{
   align-items: center;
   justify-content: center;
   gap: 7px;
+  min-width: 40px;
   height: 40px;
-  padding: 0 11px;
+  padding: 0 10px;
   color: var(--t2);
   background: var(--s1);
   border: 1px solid var(--b3);
@@ -308,6 +310,14 @@ h1 .l3{
 
 .catalog:has(.next-record:not([hidden])) .card-file{ cursor: pointer; }
 
+.catalog .card-sound[aria-pressed="true"]{
+  color: var(--acc);
+  border-color: rgb(var(--acc-rgb) / 0.55);
+  background: rgb(var(--acc-rgb) / 0.09);
+}
+
+.card-sound[aria-pressed="false"] .audible,
+.card-sound[aria-pressed="true"] .muted,
 .tour:not([data-paused]) .play,
 .tour[data-paused] .pause,
 .catalog button[hidden]{ display: none; }
@@ -402,6 +412,9 @@ h1 .l3{
 
 @media (max-width: 560px) {
   .catalog{ padding-inline: 12px; }
+}
+
+@container (max-width: 400px) {
   .catalog figcaption{ flex-wrap: wrap; }
   .matches{ flex-basis: 100%; }
   .match{ font-size: 13px; }

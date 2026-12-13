@@ -1,9 +1,12 @@
+import { cardSounds } from './card-sounds';
+
 const catalog = document.querySelector<HTMLElement>('.catalog')!;
 const cards = catalog.querySelectorAll<SVGGElement>('.record');
 const matches = catalog.querySelector<HTMLElement>('.matches')!;
 const results = matches.querySelectorAll<HTMLElement>('.match');
 const next = catalog.querySelector<HTMLButtonElement>('.next-record')!;
 const tour = catalog.querySelector<HTMLButtonElement>('.tour')!;
+const play = cardSounds(catalog.querySelector<HTMLButtonElement>('.card-sound')!);
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 let current = 0;
 let visible = false;
@@ -38,12 +41,16 @@ function setPaused(value: boolean) {
 function showNext() {
   setPaused(true);
   advance();
+  void play('card');
 }
 
 next.hidden = false;
 next.addEventListener('click', showNext);
 catalog.querySelector('.card-file')!.addEventListener('click', showNext);
-tour.addEventListener('click', () => setPaused(!paused));
+tour.addEventListener('click', () => {
+  setPaused(!paused);
+  void play(paused ? 'pause' : 'resume');
+});
 for (const event of ['pointerenter', 'pointerleave', 'focusin', 'focusout']) {
   catalog.addEventListener(event, () => {
     interacting = catalog.matches(':hover, :focus-within');
