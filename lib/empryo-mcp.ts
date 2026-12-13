@@ -98,6 +98,8 @@ export function readRegistration(home: string) {
     raw = readFileSync(empryoConfig(home), 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    const file = empryoConfig(home);
+    if (lstatSync(file, {throwIfNoEntry:false}) || (lstatSync(dirname(file), {throwIfNoEntry:false}) && !existsSync(dirname(file)))) throw error;
     raw = '{}';
   }
   const config = parseJsonc(raw);

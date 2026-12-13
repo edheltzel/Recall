@@ -233,15 +233,7 @@ step_backup() {
 step_auto_migrate() {
   log_info "Checking for legacy install layout..."
   if [[ "$DRY_RUN" == "true" ]]; then
-    local _target
-    _target="$(recall_resolve_db_path)"
-    if [[ -f "$_target" ]]; then
-      echo "  [dry-run] DB already at canonical location: $_target — no migration needed"
-    elif [[ -f "$CLAUDE_DIR/memory.db" ]]; then
-      echo "  [dry-run] would migrate $CLAUDE_DIR/memory.db → $_target"
-    else
-      echo "  [dry-run] no legacy DB found"
-    fi
+    recall_auto_migrate --dry-run
     return
   fi
   recall_create_install_root
@@ -489,6 +481,7 @@ step_report() {
 # ── Main ─────────────────────────────────────────────────────────────────────
 
 run_post_pull_steps() {
+  step_auto_migrate
   step_install_and_build
   step_link_global
   step_migrate
@@ -528,7 +521,6 @@ main() {
 
   step_confirm
   step_backup
-  step_auto_migrate
   step_fetch_and_pull
   run_post_pull_steps
 }

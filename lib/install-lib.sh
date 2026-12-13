@@ -1069,6 +1069,15 @@ recall_list_backups() {
   echo "           (omit timestamp to restore latest)"
 }
 
+recall_check_empryo_restore() {
+  local file="$HOME/.empryo/config.json"
+  if [[ -L "$HOME/.empryo" || -L "$file" || ( -e "$file" && ! -f "$file" ) ]]; then
+    log_error "Refusing to restore unsafe Empryo config"
+    return 1
+  fi
+  return 0
+}
+
 recall_do_restore() {
   local target_backup="$1"
 
@@ -1106,6 +1115,9 @@ recall_do_restore() {
     return 0
   fi
 
+  if [[ -f "$restore_dir/empryo-config.json" ]]; then
+    recall_check_empryo_restore || return 1
+  fi
   log_info "Backing up current state before restore..."
   local pre_restore_dir="$BACKUP_BASE/pre_restore_$TIMESTAMP"
   mkdir -p "$pre_restore_dir"
@@ -1134,10 +1146,7 @@ recall_do_restore() {
     case "$filename" in
       empryo-config.json)
         target="$HOME/.empryo/config.json"
-        if [[ -L "$target" || -L "$HOME/.empryo" ]]; then
-          log_error "Refusing to restore symlinked Empryo config"
-          return 1
-        fi
+        recall_check_empryo_restore || return 1
         ;;
       .claude.json)
         target="$HOME/.claude.json"
@@ -2104,6 +2113,10 @@ recall_auto_migrate() {
     const reason = empryoMigrationBlock(process.env.HOME);
     if (reason) { console.error(reason); process.exit(1); }' || return 1
 
+  if [[ "${1:-}" == "--dry-run" ]]; then
+    echo "  [dry-run] would migrate $source → $target"
+    return 0
+  fi
   log_info "Auto-migrating legacy database: $source → $target"
 
   # Refuse to migrate if a process has the DB open. SQLite WAL mode lets

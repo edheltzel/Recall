@@ -148,3 +148,24 @@ test('relative database overrides become literal absolute paths and restore reco
   shell('_confirm() { return 0; }; recall_do_restore');
   expect(read()).toBe(raw);
 });
+
+test('preview and live migration reject an unresolved Empryo config link', () => {
+  const db = join(home, '.claude/memory.db');
+  writeFileSync(db,'fixture');
+  symlinkSync(join(home, 'missing'), config);
+  expect(() => shell('source packaging/update.sh; DRY_RUN=true; step_auto_migrate')).toThrow();
+  expect(() => shell('recall_auto_migrate')).toThrow();
+  expect(readFileSync(db,'utf8')).toBe('fixture');
+});
+
+test('restore checks symlink conflicts before touching Claude settings', () => {
+  const claude = join(home,'.claude.json');
+  writeFileSync(claude,'{}');
+  writeFileSync(config,'{}');
+  shell('recall_create_backup');
+  writeFileSync(claude,'{"later":true}');
+  rmSync(config);
+  symlinkSync(claude, config);
+  expect(() => shell('_confirm() { return 0; }; recall_do_restore')).toThrow();
+  expect(readFileSync(claude,'utf8')).toBe('{"later":true}');
+});

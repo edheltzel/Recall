@@ -1,5 +1,5 @@
 import { existsSync } from 'fs';
-import { join } from 'path';
+import { isAbsolute, join } from 'path';
 import { expandDbPathTilde } from '../../hooks/lib/db-path.js';
 import {
   readRegistration,
@@ -16,7 +16,8 @@ export function probeEmpryo(home: string, root: string, db: string) {
     const {config, scan} = readRegistration(home);
     if (!enrolled && scan.status === 'absent') return checks;
     const configured = typeof scan.db === 'string' ? expandDbPathTilde(scan.db, home) : join(root, 'recall.db');
-    const mismatch = !scan.remote && configured !== db;
+    const cliPath = isAbsolute(db) ? db : process.cwd() + '/' + db;
+    const mismatch = !scan.remote && configured !== cliPath;
     const missing =
       scan.status === 'managed' &&
       scan.paths &&
