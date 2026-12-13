@@ -55,7 +55,7 @@ recall stats
 | **Pi** | [Pi Integration](docs/PI_INTEGRATION.md#install-preferred) | Native package owns extensions and skills; MCP adapter/config remains separate. |
 | **omp** | [omp Integration](docs/OMP_INTEGRATION.md#install-from-this-checkout) | Native `session_stop` capture; skills remain installer-owned and MCP stays separate. |
 | **Grok** | [Grok Integration](docs/GROK_INTEGRATION.md) | No working plugin hook surface in headless sessions; the installer owns the global hook. |
-| **Empryo** | [Empryo Integration](docs/EMPRYO_INTEGRATION.md) | Runs the Claude `Stop` hook for capture; skills only via installer links, not the Claude plugin; add the MCP server to `~/.empryo/config.json`. |
+| **Empryo** | [Empryo Integration](docs/EMPRYO_INTEGRATION.md) | Runs the Claude `Stop` hook for capture; select Empryo for MCP and skills. |
 | **Cursor** | [Installation](docs/installation.md#source-checkout) | Install/update links all [Agent Skills](docs/agent-skills.md#installation) into `~/.cursor/skills/` when `~/.cursor` exists; invoke `/do-recall-telos` manually. MCP/inject still use `templates/cursor/` snippets; no marketplace plugin. |
 
 Restart each attached agent so it loads the plugin, extension, or snippets.
@@ -299,7 +299,7 @@ Recall separates **MCP and skills**, **automatic capture**, and **automatic inje
 | [**Grok Build CLI**](docs/GROK_INTEGRATION.md) | ✅ | ✅ Export-based lifecycle hook | ❌ No prompt-mutation hook | Installer-managed capture; verified lifecycle contract |
 | [**omp**](docs/OMP_INTEGRATION.md) | Skills via installer; MCP separate | Native main-session `session_stop` | Not installed | Verified with omp 18.2.0; unreleased |
 | [**JCode**](docs/JCODE_INTEGRATION.md) | ✅ | ❌ Probe did not prove safe ordering/composition | ❌ Probe did not prove deterministic injection | MCP and skills only |
-| [**Empryo**](docs/EMPRYO_INTEGRATION.md) | Skills via installer links (not the Claude plugin); MCP manual | ✅ Claude Stop hook reads the Empryo session log | ❌ Not verified | Through the Claude install |
+| [**Empryo**](docs/EMPRYO_INTEGRATION.md) | Installer-managed MCP and skill links | ✅ Claude Stop hook reads the Empryo session log | ❌ Not verified | Empryo installer target |
 | [**Cursor**](https://cursor.com) | ✅ installer skills; MCP snippets | ⚠ on-disk vscdb+jsonl catalog | ⚠ sessionStart `{ additional_context }` via `recall start` | **Beta** inject + catalog; no marketplace plugin |
 | [**Gemini CLI**](https://github.com/google-gemini/gemini-cli) | ❌ | ❌ | ❌ | Coming soon |
 
@@ -339,7 +339,7 @@ The same guides are published at [recall.edheltzel.codes/docs](https://recall.ed
 | [omp Integration](docs/OMP_INTEGRATION.md) | Native extension package: automatic turn-completion capture, separate skills/MCP |
 | [Grok Integration](docs/GROK_INTEGRATION.md) | Installer-script only: automatic capture; no plugin path |
 | [JCode Integration](docs/JCODE_INTEGRATION.md) | Live-probe evidence and current MCP/skills-only boundary |
-| [Empryo Integration](docs/EMPRYO_INTEGRATION.md) | Capture through the Claude hooks Empryo already runs; manual MCP |
+| [Empryo Integration](docs/EMPRYO_INTEGRATION.md) | Capture through the Claude hooks Empryo already runs; managed MCP |
 | [Upgrading](docs/upgrading.md)             | Update, backup, migration system                                          |
 | [Troubleshooting](docs/troubleshooting.md) | Common issues and fixes                                                   |
 | [Changelog](CHANGELOG.md)                  | Release notes and breaking changes                                        |

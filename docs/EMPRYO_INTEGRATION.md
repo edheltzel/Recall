@@ -2,19 +2,30 @@
 
 [Back to README](../README.md)
 
-[Empryo](https://empryo.com) runs the hooks in Claude Code's settings, so Recall's automatic capture reaches it through the Claude install. Skills and MCP need the steps below. There is no separate Empryo installer step.
+[Empryo](https://empryo.com) runs the hooks in Claude Code's settings, so Recall's automatic capture reaches it through the Claude install. Select Empryo during installation to configure its global MCP server and fill gaps in skill discovery. No second hook is installed.
 
 | Surface | How Empryo gets it | Status |
 | --- | --- | --- |
 | Lifecycle hooks | Empryo runs hooks from `~/.claude/settings.json` ([Empryo hooks](https://empryo.com/docs/tools/hooks#where-hooks-are-read-from)) | Automatic capture shipped |
-| `do-recall-*` skills | Empryo scans `~/.claude/skills/` and `~/.agents/skills/` ([Empryo skills](https://empryo.com/docs/tools/skills#scopes)), not Claude plugin folders | Discovered only when the installer links them into `~/.claude/skills/`. With the Claude plugin active, the installer removes those links, so Empryo does not see the skills |
-| `recall-memory` MCP | Add it to `mcpServers` in `~/.empryo/config.json` (below) | Manual |
+| `do-recall-*` skills | [Empryo discovery](https://empryo.com/docs/tools/skills#scopes) uses shared or Claude links, with native `~/.empryo/skills/` links for missing skills | Includes Claude plugin mode |
+| `recall-memory` MCP | [Global stdio registration](https://empryo.com/docs/tools/mcp) in `~/.empryo/config.json` | Added if absent |
 | SessionStart L0/L1 injection | `RecallStart.ts` runs, but Empryo documents `additionalContext` only for tool events | Not verified |
 
 ## Install
 
-1. Install Recall for Claude Code: [Installation](installation.md#install-recall). This registers the `Stop` hook Empryo runs. Without the Claude plugin, it also links the skills into `~/.claude/skills/`, where Empryo finds them.
-2. Register the MCP server. Empryo's `mcpServers` is an array:
+1. Run [Recall installation](installation.md#install-recall) with `empryo` on PATH or executable at `~/.empryo/bin/empryo`. Interactive installs let you deselect Empryo. Noninteractive installs include detected hosts. A settings directory alone does not select it. Deselecting skips native setup, not inherited Claude hooks.
+2. Check `/hooks`, `/skills` and `/mcp` in Empryo. Run `recall doctor` for read-only checks of global setup. Project settings can override it. Session-start memory delivery remains unverified.
+
+Updates refresh enrolled installations only. Recall leaves manual, edited and disabled entries alone. Use `recall uninstall --skip-empryo` to keep native setup; shared hooks still follow Claude removal. Otherwise uninstall removes unchanged managed entries and links.
+
+**Database moves:** Keep the database in place. Both `recall migrate` and its dry run stop before making changes if Empryo has any global `recall-memory` registration (including manual and disabled entries) or if Recall cannot verify the config. Setup does not migrate Empryo databases.
+
+### Manual fallback
+
+If the executable is not detected or you manage MCP yourself:
+
+1. Verify the shared Claude Stop hook in `/hooks`.
+2. Add a server only if absent. Empryo accepts an array or a keyed object; this example uses an array:
 
    ```json
    {

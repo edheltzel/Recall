@@ -121,6 +121,7 @@ fi
 : "${OPENCODE_DETECTED:=false}"
 : "${PI_DETECTED:=false}"
 : "${GROK_DETECTED:=false}"
+: "${EMPRYO_DETECTED:=false}"
 : "${OMP_DETECTED:=false}"
 
 # When true, recall_select_platforms / _confirm skip their interactive prompts.
@@ -704,6 +705,11 @@ recall_detect_platforms() {
     [[ "$quiet" == "--quiet" ]] || log_success "Detected: Pi"
   fi
 
+  if command -v empryo &>/dev/null || [[ -x "$HOME/.empryo/bin/empryo" && -f "$HOME/.empryo/bin/empryo" ]]; then
+    EMPRYO_DETECTED=true
+    [[ "$quiet" == "--quiet" ]] || log_success "Detected: Empryo"
+  fi
+
   if command -v grok &>/dev/null; then
     GROK_DETECTED=true
     [[ "$quiet" == "--quiet" ]] || log_success "Detected: Grok"
@@ -718,8 +724,9 @@ recall_detect_platforms() {
     && [[ "$OPENCODE_DETECTED" == "false" ]] \
     && [[ "$PI_DETECTED" == "false" ]] \
     && [[ "$GROK_DETECTED" == "false" ]] \
+    && [[ "$EMPRYO_DETECTED" == "false" ]] \
     && [[ "$OMP_DETECTED" == "false" ]]; then
-    log_warn "No coding agents detected (Claude Code, OpenCode, Pi, Grok, omp)"
+    log_warn "No coding agents detected (Claude Code, OpenCode, Pi, Grok, Empryo, omp)"
     log_info "Recall will install core tools. Configure MCP manually later."
   fi
 }
@@ -739,6 +746,7 @@ recall_select_platforms() {
   [[ "$OPENCODE_DETECTED" == "true" ]] && options+=("OpenCode")
   [[ "$PI_DETECTED" == "true" ]] && options+=("Pi")
   [[ "$GROK_DETECTED" == "true" ]] && options+=("Grok")
+  [[ "$EMPRYO_DETECTED" == "true" ]] && options+=("Empryo")
   [[ "$OMP_DETECTED" == "true" ]] && options+=("omp")
 
   if [[ ${#options[@]} -eq 0 ]]; then
@@ -752,11 +760,13 @@ recall_select_platforms() {
   local was_oc="$OPENCODE_DETECTED"
   local was_pi="$PI_DETECTED"
   local was_grok="$GROK_DETECTED"
+  local was_empryo="$EMPRYO_DETECTED"
   local was_omp="$OMP_DETECTED"
   CLAUDE_CODE_DETECTED=false
   OPENCODE_DETECTED=false
   PI_DETECTED=false
   GROK_DETECTED=false
+  EMPRYO_DETECTED=false
   OMP_DETECTED=false
   while IFS= read -r line; do
     case "$line" in
@@ -764,6 +774,7 @@ recall_select_platforms() {
       "OpenCode")    [[ "$was_oc" == "true" ]] && OPENCODE_DETECTED=true ;;
       "Pi")          [[ "$was_pi" == "true" ]] && PI_DETECTED=true ;;
       "Grok")        [[ "$was_grok" == "true" ]] && GROK_DETECTED=true ;;
+      "Empryo")        [[ "$was_empryo" == "true" ]] && EMPRYO_DETECTED=true ;;
       "omp")         [[ "$was_omp" == "true" ]] && OMP_DETECTED=true ;;
     esac
   done <<<"$selected"
@@ -772,6 +783,7 @@ recall_select_platforms() {
     && [[ "$OPENCODE_DETECTED" == "false" ]] \
     && [[ "$PI_DETECTED" == "false" ]] \
     && [[ "$GROK_DETECTED" == "false" ]] \
+    && [[ "$EMPRYO_DETECTED" == "false" ]] \
     && [[ "$OMP_DETECTED" == "false" ]]; then
     log_warn "All agents skipped — Recall will install core tools only."
     log_info "Re-run ./packaging/install.sh later to configure agent integrations."
@@ -1867,6 +1879,10 @@ recall_verify_install() {
     _check_symlink "$CLAUDE_DIR/hooks/$hook.ts" "$canonical"
   done
 
+  if [[ "$EMPRYO_DETECTED" == true && -f "$RECALL_DIR/empryo-links.json" ]]; then
+    command -v recall >/dev/null || log_warn "Empryo: recall must be on the hook PATH"
+  fi
+
   # Grok global lifecycle hook. Grok 1.0.4 headless mode ignores plugin
   # hooks, so this user-level managed symlink is the supported capture surface.
   if [[ "$GROK_DETECTED" == "true" ]] \
@@ -2135,10 +2151,41 @@ recall_auto_migrate() {
 
 # ── MCP registration ─────────────────────────────────────────────────────────
 
-recall_configure_mcp() {
-  local mem_mcp_path bun_path
+_recall_mcp_paths() {
   mem_mcp_path="$(which recall-mcp 2>/dev/null || echo "$HOME/.bun/bin/recall-mcp")"
   bun_path="$(which bun 2>/dev/null || echo "$HOME/.bun/bin/bun")"
+}
+
+recall_install_empryo_platform() {
+  local mode="${1:-install}" mem_mcp_path bun_path db
+  if [[ "$mode" != install && ! -f "$RECALL_DIR/empryo-links.json" ]]; then return 0; fi
+  _recall_mcp_paths
+  recall_resolve_db_path db
+  EMPRYO_LIB="${_RECALL_JSONC_LIB%/*}/empryo-mcp.ts" MODE="$mode" ROOT="$RECALL_DIR" DB="$db" SERVER="$mem_mcp_path" BUN_EXE="$bun_path" "$bun_path" -e '
+    const e = process.env;
+    const { reconcileEmpryo, inheritedStop } = await import(e.EMPRYO_LIB);
+    try {
+      const status = reconcileEmpryo(e.HOME, e.ROOT, e.MODE, { bun:e.BUN_EXE, server:e.SERVER, db:e.DB });
+      console.log("Empryo MCP: " + status);
+      if (e.MODE !== "remove") {
+        let registered = false;
+        try { registered = inheritedStop(e.HOME); }
+        catch { console.warn("Empryo: could not read Claude settings"); }
+        if (!registered) console.warn("Empryo: check Claude Stop registration with /hooks");
+      }
+    } catch {
+      console.error("Empryo setup failed. Check config.json, registration conflicts and file permissions.");
+      process.exit(1);
+    }'
+}
+
+recall_uninstall_empryo_platform() {
+  recall_install_empryo_platform remove
+}
+
+recall_configure_mcp() {
+  local mem_mcp_path bun_path
+  _recall_mcp_paths
   mkdir -p "$CLAUDE_DIR"
 
   if recall_claude_plugin_active; then

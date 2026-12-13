@@ -4,7 +4,7 @@
 // Recall package ships lib/ but not node_modules/, so installer/uninstaller
 // config repair cannot require the repository's jsonc-parser installation.
 
-import { closeSync, existsSync, fchmodSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from 'fs';
+import { type BigIntStats, closeSync, existsSync, fchmodSync, fstatSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from 'fs';
 import { randomBytes } from 'crypto';
 
 type JsonObject = Record<string, unknown>;
@@ -288,6 +288,7 @@ function lstatIfPresent(file: string) {
 
 export type StagedFileWrite = {
   target: string;
+  matchesTarget: () => boolean;
   commit: () => void;
   cleanup: () => void;
 };
@@ -302,6 +303,7 @@ export function stageFileAtomic(file: string, data: string | Uint8Array, modeOve
     ? existsSync(target) ? statSync(target).mode & 0o7777 : undefined
     : modeOverride & 0o7777;
   let tmp = '';
+  let staged: BigIntStats;
   let pending = true;
   const cleanup = () => {
     if (!pending || tmp === '') return;
@@ -313,6 +315,7 @@ export function stageFileAtomic(file: string, data: string | Uint8Array, modeOve
     try {
       writeAll(fd, data);
       if (mode !== undefined) fchmodSync(fd, mode);
+      staged = fstatSync(fd, { bigint: true });
     } finally {
       closeSync(fd);
     }
@@ -322,6 +325,11 @@ export function stageFileAtomic(file: string, data: string | Uint8Array, modeOve
   }
   return {
     target,
+    matchesTarget: () => {
+      const current = lstatSync(target, { bigint: true });
+      return current.dev === staged.dev && current.ino === staged.ino && current.mode === staged.mode &&
+        readFileSync(target).equals(Buffer.from(data));
+    },
     commit: () => {
       renameSync(tmp, target);
       pending = false;

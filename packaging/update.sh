@@ -496,6 +496,7 @@ run_post_pull_steps() {
   step_reregister_hooks
   step_verify
   step_refresh_age_cron
+  run recall_install_empryo_platform update
   step_report
 }
 
