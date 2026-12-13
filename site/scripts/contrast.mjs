@@ -4,10 +4,6 @@
 // Neutral hairline borders on labelled controls are decorative and excluded.
 // Those are --b1, --b2, --b3, and --b4 (nav pills, the install box, card edges,
 // diagram boxes). Each of those controls is identified by its own text.
-//
-// This gate reads flat token pairs. It does not sample the landing hero's glyph
-// pixels under the headline. scripts/flash.mjs does that in a browser when the
-// hero canvas is on the page.
 
 import fs from 'node:fs';
 

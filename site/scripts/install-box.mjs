@@ -54,11 +54,36 @@ const browser = await chromium.launch({
 
 let failed = false;
 const lines = [];
+function check(ok, label) {
+  if (!ok) failed = true;
+  lines.push(`${ok ? 'ok  ' : 'FAIL'} ${label}`);
+}
 const context = await browser.newContext({
   viewport: { width: 390, height: 844 },
   deviceScaleFactor: 1,
 });
 const page = await context.newPage();
+await page.addInitScript(() => {
+  window.cues = 0;
+  const start = AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start = function (...args) {
+    start.apply(this, args);
+    window.cues++;
+  };
+});
+
+async function checkCues(expected, label) {
+  const actual = await page.evaluate(() => {
+    const count = window.cues;
+    window.cues = 0;
+    return count;
+  });
+  check(actual === expected, label + ': expected ' + expected + ' starts, got ' + actual);
+}
+
+const start = Date.now();
+await page.clock.install({ time: start });
+await page.clock.pauseAt(start + 1000);
 await page.goto(base + '/', { waitUntil: 'load' });
 await page.evaluate(() => document.fonts.ready);
 
@@ -81,25 +106,90 @@ const boxes = await page.evaluate(() =>
 );
 const docWidth = await page.evaluate(() => document.documentElement.scrollWidth);
 
-if (boxes.length < 1) {
-  failed = true;
-  lines.push(`FAIL expected the hero install box, found ${boxes.length}`);
-}
+check(boxes.length > 0, 'install boxes found: ' + boxes.length);
 boxes.forEach((box, i) => {
   if (box.missing) {
-    failed = true;
-    lines.push(`FAIL install box ${i + 1} elements missing`);
+    check(false, `install box ${i + 1} elements missing`);
     return;
   }
-  const ok = !box.clipped && box.inside && !box.overlap;
-  if (!ok) failed = true;
-  lines.push(
-    `${ok ? 'ok  ' : 'FAIL'} box ${i + 1}: ${box.lines} line(s), clipped ${box.clipped}, inside ${box.inside}, overlap ${box.overlap}`,
+  check(!box.clipped && box.inside && !box.overlap,
+    `box ${i + 1}: ${box.lines} line(s), clipped ${box.clipped}, inside ${box.inside}, overlap ${box.overlap}`,
   );
 });
-const fits = docWidth <= 390;
-if (!fits) failed = true;
-lines.push(`${fits ? 'ok  ' : 'FAIL'} document scrollWidth ${docWidth}`);
+check(docWidth <= 390, 'document scrollWidth ' + docWidth);
+
+async function checkMatch(view, id, label) {
+  const card = view.locator('.record[data-active]');
+  const caption = view.locator('.match[aria-hidden="false"]');
+  await caption.waitFor({ state: 'visible' });
+  const raised = await card.evaluate(async el => {
+    await Promise.all(el.getAnimations().map(animation => animation.finished));
+    return el.getScreenCTM().f < el.parentElement.getScreenCTM().f;
+  });
+  check(raised && await card.isVisible() && await card.getAttribute('data-id') === id &&
+    (await caption.innerText()).includes('#' + id), label);
+}
+
+const plain = await browser.newPage({ javaScriptEnabled: false });
+await plain.goto(base);
+await checkMatch(plain, '142', 'first result without JavaScript');
+check(await plain.locator('.catalog button:visible').count() === 0, 'no inactive controls without JavaScript');
+
+await page.locator('.catalog').scrollIntoViewIfNeeded();
+await page.waitForFunction(() => new Promise(resolve => {
+  const observer = new IntersectionObserver(entries => {
+    if (entries.some(entry => entry.isIntersecting)) {
+      observer.disconnect();
+      resolve(true);
+    }
+  });
+  observer.observe(document.querySelector('.catalog'));
+}));
+await page.clock.fastForward(6500);
+await checkMatch(page, '87', 'automatic playback advances');
+await page.getByRole('button', { name: 'Pause automatic playback' }).click();
+await page.mouse.move(0, 0);
+await page.locator('.tour').blur();
+await page.clock.fastForward(6500);
+await checkMatch(page, '87', 'pause holds the current result without focus or hover');
+await checkCues(0, 'automatic rotation and pause before opt-in are silent');
+const controls = ['.cp', '.btn', '.ghost', '.next-record', '.tour', '.card-sound'];
+await page.locator('.top .theme-toggle').focus();
+for (const selector of controls) {
+  await page.keyboard.press('Tab');
+  check(await page.locator('.hero ' + selector + ':focus').count() === 1, 'Tab reaches ' + selector);
+}
+const inOrder = await page.locator('.hero').evaluate((hero, selectors) => {
+  const boxes = selectors.map(selector => hero.querySelector(selector).getBoundingClientRect());
+  return boxes.every((box, i) => {
+    const previous = boxes[i - 1];
+    return !previous || box.top >= previous.bottom ||
+      (box.bottom > previous.top && box.left >= previous.right);
+  });
+}, controls);
+check(inOrder, 'mobile controls follow visual order across and down');
+const sound = page.getByRole('button', { name: 'Card sounds' });
+check(await sound.getAttribute('aria-pressed') === 'false', 'card sounds start muted');
+await page.keyboard.press('Space');
+check(await sound.getAttribute('aria-pressed') === 'true', 'keyboard enables card sounds');
+await page.waitForFunction(() => window.cues > 0, null, { timeout: 3000 });
+await checkCues(1, 'opting in plays one confirmation');
+const next = page.getByRole('button', { name: 'Show next search result' });
+await next.press('Enter');
+await checkMatch(page, '142', 'keyboard selection lifts the matching card');
+await checkCues(1, 'manual selection plays a cue');
+await page.getByRole('button', { name: 'Resume automatic playback' }).click();
+await checkCues(1, 'resuming plays a cue');
+await page.clock.fastForward(6500);
+await checkMatch(page, '87', 'automatic playback advances after opt-in');
+await checkCues(0, 'automatic rotation stays silent after opt-in');
+await page.getByRole('button', { name: 'Pause automatic playback' }).click();
+await checkCues(1, 'pausing plays a cue');
+await sound.click();
+check(await sound.getAttribute('aria-pressed') === 'false', 'pointer mutes card sounds');
+await next.click();
+await checkMatch(page, '142', 'manual selection still works while muted');
+await checkCues(0, 'muting silences manual selection');
 
 await browser.close();
 server.close();
