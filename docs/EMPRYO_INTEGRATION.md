@@ -20,7 +20,11 @@ Updates refresh enrolled installations only. Recall leaves manual, edited and di
 
 ## First upgrade
 
-If Empryo uses the legacy database, do not start with the old updater. It can move the database before fetching the new code. Stop Recall clients, back up the database and sidecars, then run `git pull --ff-only origin main` from a clean Recall main checkout after the fix is released. Confirm the checkout includes `lib/empryo-mcp.ts` before running the installer. Set `RECALL_DB_PATH` to the existing file for the installer and all clients. For example, if Empryo already uses `~/.claude/memory.db`:
+If Empryo uses the legacy database, do not start with the old updater. It can move the database before fetching the new code. Stop Recall clients and back up the database and sidecars.
+
+**Local tarball:** Export `RECALL_DB_PATH` to the existing absolute database path before initialization and setup. Follow [Local tarball](installation.md#local-tarball) instead of the source commands below.
+
+**Source checkout:** For later updates, export the same `RECALL_DB_PATH` in the shell running `recall update`. For the first upgrade, run `git pull --ff-only origin main` from a clean Recall main checkout after the fix is released. Confirm the checkout includes `lib/empryo-mcp.ts` before running the installer. Set `RECALL_DB_PATH` to the existing file for the installer and all clients. For example, if Empryo already uses `~/.claude/memory.db`:
 
 ```bash
 export RECALL_DB_PATH="$HOME/.claude/memory.db"
