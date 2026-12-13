@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Recall · Design guide</title>
+  <script>
+    const root = document.documentElement;
+    root.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    root.dataset.pref = root.dataset.theme;
+  </script>
+  <link rel="stylesheet" href="patterns/tokens.css">
+  <link rel="stylesheet" href="../src/styles/landing/tokens.css">
+  <link rel="stylesheet" href="patterns/patterns.css">
+  <style>
+    @font-face { font-family: 'Geist Variable'; font-weight: 100 900; src: url('../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2') format('woff2'); }
+    @font-face { font-family: 'Geist Mono Variable'; font-weight: 100 900; src: url('../node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2') format('woff2'); }
+    [hidden] { display: none !important; }
+    .wordmark::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+    .bar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+    .between { justify-content: space-between; }
+    .muted { color: var(--muted); }
+    .pair { display: grid; gap: 20px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .sheet { margin: 0; }
+    .sheet figcaption { padding: 12px 16px; border-bottom: 1px solid var(--ink); }
+    .shot { display: block; background: var(--soft); }
+    .shot img { width: 100%; aspect-ratio: 1.12; object-fit: cover; object-position: top; display: block; margin-inline: auto; }
+    #proof[data-size="375"] img { max-width: 375px; aspect-ratio: 375 / 780; }
+    #proof[data-size="768"] img { aspect-ratio: 768 / 940; }
+    .sheets { margin-top: 20px; }
+    .sheets figcaption span:last-child { font-size: 12px; }
+    .section-head > *, .cell, .pair > * { min-width: 0; }
+    .sheet p, .cell p, .note { max-width: 52ch; }
+    .sample { padding-block: 22px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(14ch, 18rem); align-items: center; gap: 18px; }
+    .sample > :first-child { margin: 0; max-width: none; }
+    .sample > :last-child { font: 13px/1.6 var(--font-mono); color: var(--muted); }
+    .sample h3 { font-size: 22px; line-height: 1.2; }
+    .swatches { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr)); gap: 12px; }
+    .swatch { border: 1px solid var(--line); padding: 12px; }
+    .swatch div { height: 70px; margin-bottom: 12px; border: 1px solid var(--edge); }
+    .swatch output { display: block; color: var(--muted); margin-top: 4px; overflow-wrap: anywhere; font-size: 12px; }
+    .cell h3, .panel h3 { overflow-wrap: anywhere; }
+    .values { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: 0 36px; }
+    .values div { padding-block: 12px; border-bottom: 1px solid var(--line); }
+    .values dd { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+    .row { padding: 16px; }
+    .bar + .bar, .note, .cell .tags, .panel .meter { margin-top: 20px; }
+    .tile .num { font-size: 13px; }
+    .input:focus-visible { outline: 1.5px solid var(--ink); }
+    .table td { overflow-wrap: anywhere; }
+    .table .stamp { color: var(--ink); }
+    .table strong { display: block; margin-bottom: 4px; }
+    .table tbody tr:last-child td { border-bottom: 1px solid var(--line); }
+    #replay { min-width: 10ch; }
+    .proof-controls button, #theme { min-height: 40px; }
+    .motions .cell .num { font-size: 22px; }
+    .motions .cell__top { align-items: center; }
+    .section .paper-card { padding: 20px; }
+    @media (width < 48rem) {
+      .pair, .sample { grid-template-columns: minmax(0, 1fr); }
+      .sample { gap: 10px; }
+      .btn, .btn-primary, .btn-danger, .btn-quiet, .tab, .toggle, .wordmark { min-height: 40px; }
+      .btn-icon { min-width: 40px; }
+      .table, .table tbody, .table tr, .table td { display: block; }
+      .table thead { display: none; }
+      .table tbody td, .table tbody tr:last-child td { padding: 6px 0; border: 0; }
+      .table tbody tr { border-top: 1px solid var(--line); padding-block: 14px; }
+      .table td[data-title]::before { content: attr(data-title); margin-right: 10px; color: var(--muted); font: 12px var(--font-mono); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; translate: none !important; }
+    }
+  </style>
+</head>
+<body id="top">
+  <header class="site-header">
+    <div class="column site-header__bar">
+      <a class="wordmark" href="#top">Recall</a>
+      <nav aria-label="Guide" class="site-header__nav">
+        <a class="tab" href="#layout">Page</a>
+        <a class="tab" href="#tokens">Tokens</a>
+        <a class="tab" href="#type">Type</a>
+        <a class="tab" href="#patterns">Patterns</a>
+        <a class="tab" href="#motion">Motion</a>
+        <a class="tab" href="#drift">Drift</a>
+      </nav>
+      <div class="site-header__actions"><button class="btn-quiet" id="theme">Switch theme</button><a href="../" class="btn-primary" data-site>See site ↗</a></div>
+    </div>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="title">
+      <div class="hero__field dots dots-fade" aria-hidden="true"></div>
+      <div class="column hero__copy">
+        <p class="eyebrow">Recall / Design system · 13 Dec 2026</p>
+        <h1 class="display-1" id="title">Site guide.</h1>
+        <div class="hero__row">
+          <p class="lede">The shared patterns in Recall’s own colours and type. The card file, its sounds and the two example records stay the same.</p>
+          <div class="hero__cta"><a class="btn-primary btn-lg" href="#drift">What changed ↓</a><a class="btn btn-lg" href="#patterns">Patterns</a></div>
+        </div>
+      </div>
+      <div class="column hero__art" id="proof" hidden>
+        <div>
+          <div class="bar between proof-controls">
+            <div class="bar" role="group" aria-label="Screenshot options">
+              <button class="toggle" id="docs" aria-pressed="false">Docs</button>
+              <button class="toggle" data-width="375" aria-pressed="false">375</button>
+              <button class="toggle" data-width="768" aria-pressed="false">768</button>
+              <button class="toggle" data-width="1280" aria-pressed="true">1280</button>
+              <button class="toggle" id="reduce" aria-pressed="false">Reduced motion</button>
+            </div>
+            <span class="eyebrow" id="caption" aria-live="polite"></span>
+          </div>
+          <div class="pair sheets">
+            <figure class="paper-card sheet"><figcaption class="bar between"><span class="stamp">Before</span><span class="mono muted">dd5b9b4</span></figcaption><a class="shot" target="_blank" rel="noopener"><img alt="Before"></a></figure>
+            <figure class="paper-card sheet"><figcaption class="bar between"><span class="chip chip--ink">After</span><span class="mono muted">feat/picasso</span></figcaption><a class="shot" target="_blank" rel="noopener"><img alt="After"></a></figure>
+          </div>
+          <p class="muted">Open either image to inspect the full page. Change the theme to switch both captures.</p>
+          <p class="callout">At the same 508px width, the card file matched the original pixel for pixel in both themes.</p>
+        </div>
+      </div>
+    </section>
+    <section class="column section" aria-labelledby="layout">
+      <header class="section-head">
+        <span class="eyebrow eyebrow--ink">01</span>
+        <div><h2 id="layout" class="display-2">Page structure</h2><p class="lede lede--sm">The landing page uses Astro 7.3.3. Nimbus 0.19.3 keeps its own navigation and reading layout on docs pages.</p></div>
+      </header>
+      <div>
+        <ol class="cells cells--4">
+          <li class="cell"><div class="cell__top">01 / SiteHeader</div><h3>Sticky header</h3><p>Recall mark, section tabs, colour setting and install link.</p></li>
+          <li class="cell"><div class="cell__top">02 / Hero</div><h3>One original drawing</h3><p>Eyebrow, two lines of display type, a lede and two actions. The working card file sits below.</p></li>
+          <li class="cell"><div class="cell__top">03 / Section + Cells</div><h3>Four chapters</h3><p>How it works, a search example, data choices and installation. Tabs jump to each heading.</p></li>
+          <li class="cell"><div class="cell__top">04 / Closing + SiteFooter</div><h3>One last action</h3><p>A closing line with the install guide. The footer links to docs and source.</p></li>
+        </ol>
+      </div>
+      <div class="panel-flush rows">
+        <div class="bar between row"><span class="mono">Below 40rem</span><span>One column. Buttons wrap.</span></div>
+        <div class="bar between row"><span class="mono">40rem</span><span>Two joined cells per row.</span></div>
+        <div class="bar between row"><span class="mono">48rem</span><span>Hero row splits. Section numbers get 120px.</span></div>
+        <div class="bar between row"><span class="mono">64rem</span><span>Four cells per row. Header tabs appear.</span></div>
+      </div>
+    </section>
+    <section class="column section" aria-labelledby="tokens">
+      <header class="section-head">
+        <span class="eyebrow eyebrow--ink">02</span>
+        <div><h2 id="tokens" class="display-2">Paper and ink</h2><p class="lede lede--sm">These values come from the live stylesheets. Switch the theme to inspect the other palette. Amber marks the drawing, not body text.</p></div>
+      </header>
+      <div class="swatches" id="palette"></div>
+      <div><h3>Spacing and timing</h3><dl class="values mono" id="values"></dl></div>
+    </section>
+    <section class="column section" aria-labelledby="type">
+      <header class="section-head">
+        <span class="eyebrow eyebrow--ink">03</span>
+        <div><h2 id="type" class="display-2">Two voices</h2><p class="lede lede--sm">Geist carries the words. Geist Mono carries identifiers, numbers and commands. The samples below use the live type scale.</p></div>
+      </header>
+      <div class="rows">
+        <div class="sample"><div class="display-1">Recall</div><span>Display 1 · 700<br>56–196px / 0.97 / −0.058em</span></div>
+        <div class="sample"><div class="display-2">Your data</div><span>Display 2 · 680<br>40–104px / 0.90 / −0.055em</span></div>
+        <div class="sample"><div class="display-3">Keep the reason.</div><span>Display 3 · 680<br>28–48px / 0.95 / −0.05em</span></div>
+        <div class="sample"><h3>Offline search</h3><span>Cell · 640<br>22px / 1.2 / −0.035em</span></div>
+        <div class="sample"><p class="lede">A new session can start with the choices you already made.</p><span>Lede · 400<br>17–21px / 1.375 / 46ch</span></div>
+        <div class="sample"><p>Use the CLI to search your own records.</p><span>Body · 400<br>15px / 1.55</span></div>
+        <div class="sample"><p class="eyebrow">Decision / Admin API</p><span>Eyebrow · 500<br>11.5px / 1.55 / 0.14em</span></div>
+        <div class="sample"><span class="num">#142 · 00087 · 2026</span><span>Data · 600<br>Tabular / −0.02em</span></div>
+      </div>
+    </section>
+    <section class="column section" aria-labelledby="patterns">
+      <header class="section-head">
+        <span class="eyebrow eyebrow--ink">04</span>
+        <div><h2 id="patterns" class="display-2">Working parts</h2><p class="lede lede--sm">Try the controls on two sample records. Filtering here never reads or writes a memory database.</p></div>
+      </header>
+      <div class="pair">
+        <div class="panel">
+          <div class="bar between"><label for="filter" class="eyebrow eyebrow--ink">Find a record</label><kbd class="kbd">Esc</kbd></div>
+          <form id="search" class="note">
+            <input id="filter" class="input" type="search" placeholder="Try cookies or middleware" autocomplete="off">
+            <div class="bar note"><button class="btn-primary">Search</button><button class="btn" type="button" id="example">Try cookies</button><button class="btn-danger btn-sm" type="reset">Clear</button></div>
+          </form>
+          <p class="note muted" id="total" role="status"></p>
+          <span class="meter"><i></i></span>
+        </div>
+        <div class="paper-card">
+          <div class="bar between"><span class="stamp">Example records</span><span class="chip chip--ink">SQLite</span></div>
+          <div class="rows" id="records">
+            <div><p><span class="chip">Decision #142</span></p><p>Use session cookies, not JWTs, for the admin API</p></div>
+            <div><p><span class="chip">Learning #87</span></p><p>Auth middleware must run before the rate limiter</p></div>
+          </div>
+          <p class="callout" id="empty" hidden>No matching records. Try “auth”.</p>
+        </div>
+      </div>
+      <div>
+        <ul class="cells cells--split">
+          <li class="cell"><div class="cell__top"><span class="tile tile--ink">§1</span><span>Tags</span></div><h3>Record types</h3><ul class="tags"><li class="tag tag--ink">Decision</li><li class="tag">Learning</li><li class="tag">Breadcrumb</li></ul></li>
+          <li class="cell"><div class="cell__top"><span class="tile">§2</span><span>Icons and links</span></div><h3>Jump to a sample</h3><div class="bar note"><a class="btn-quiet" href="#tokens">Colours</a><a class="btn btn-sm" href="#type">Type</a><a class="btn btn-icon" aria-label="Back to the top" href="#top">↑</a></div></li>
+        </ul>
+      </div>
+      <a class="panel bar between" href="#drift"><strong>Read the comparison</strong><span class="mono">Before and after ↘</span></a>
+    </section>
+    <section class="column section" aria-labelledby="motion">
+      <header class="section-head">
+        <span class="eyebrow eyebrow--ink">05</span>
+        <div><h2 id="motion" class="display-2">Motion and sound</h2><p class="lede lede--sm">The card file advances every six seconds. It pauses off screen, when the tab is hidden and when the visitor focuses or hovers over it.</p></div>
+      </header>
+      <div>
+        <div class="cells cells--2 motions">
+          <div class="cell"><div class="cell__top"><span>§1</span><span class="num">140ms</span></div><h3>Buttons and inputs</h3><p>Ink, border and offset shadow respond on hover or focus.</p></div>
+          <div class="cell"><div class="cell__top"><span>§2</span><span class="num">180ms</span></div><h3>Linked panels</h3><p>Lift the whole panel by 2px. Use the same easing for entering bars.</p></div>
+          <div class="cell"><div class="cell__top"><span>§3</span><span class="num">420ms</span></div><h3>Arriving items</h3><p>Use the snap curve for a new item. Everything else eases out.</p></div>
+          <div class="cell"><div class="cell__top"><span>§4</span><span class="num">600ms</span></div><h3>Data</h3><p>Show a changed value by moving the end of the meter.</p></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="bar between"><div class="bar"><button class="btn" id="replay">Replay</button><span class="stamp" id="arrive">Record found</span></div><output class="mono" id="mode"></output></div>
+        <span class="meter"><i id="bar" style="width:72%"></i></span>
+        <p class="note">Reduced motion keeps one readable frame, without automatic playback or transitions. The card file starts muted. Only direct actions after opt-in make a sound.</p>
+      </div>
+    </section>
+    <section class="column section" aria-labelledby="drift">
+      <header class="section-head">
+        <span class="eyebrow eyebrow--ink">06</span>
+        <div><h2 id="drift" class="display-2">What changed</h2><p class="lede lede--sm">Compared with Mail Clerk’s design contract, sections 1 to 8. The baseline is Recall dd5b9b4, including the finished header graphic.</p></div>
+      </header>
+      <table class="table">
+        <thead><tr><th scope="col">Layer</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Principles</strong><span class="chip">Same</span></td><td data-title="Before">Paper and ink, two type families, an original drawing.</td><td data-title="After">All three stay. Amber still identifies the matching record.</td></tr>
+          <tr><td><strong>Skin</strong><span class="chip chip--ink">Skin</span></td><td data-title="Before">Warm white, dark slate, Geist and Geist Mono.</td><td data-title="After">Same palette and fonts. No borrowed artwork, wordmark or page copy.</td></tr>
+          <tr><td><strong>Surfaces</strong><span class="stamp">Drift</span></td><td data-title="Before">Rounded cards, a gradient headline and soft glows.</td><td data-title="After">Ink rules, 2px corners and hard offsets. The original catalog keeps its frame.</td></tr>
+          <tr><td><strong>Tokens</strong><span class="stamp">Drift</span></td><td data-title="Before">Landing names and a separate set of Nimbus colours.</td><td data-title="After">Shared roles map to Recall colours. Nimbus consumes those roles without landing styles.</td></tr>
+          <tr><td><strong>Theme</strong><span class="chip">Same</span></td><td data-title="Before">Auto, light and dark stored under recall-theme.</td><td data-title="After">The key stays. Docs and 404 also resolve data-theme alongside data-mode.</td></tr>
+          <tr><td><strong>Type</strong><span class="stamp">Drift</span></td><td data-title="Before">Hero 40–56px, weight 500. Section titles up to 40px.</td><td data-title="After">Display 1 is 56–196px, weight 700. Display 2 is 40–104px, weight 680.</td></tr>
+          <tr><td><strong>Layout</strong><span class="stamp">Drift</span></td><td data-title="Before">1136px column, 24px minimum gutter, 560px and 860px breaks.</td><td data-title="After">1440px column, 16–44px gutter, 52–96px section rhythm and 36–64px stacks.</td></tr>
+          <tr><td><strong>Navigation</strong><span class="stamp">Drift</span></td><td data-title="Before">Static bar with Docs and GitHub.</td><td data-title="After">Sticky wordmark, current section tabs, theme and install action. Docs and source remain in the footer.</td></tr>
+          <tr><td><strong>Hero</strong><span class="stamp">Drift</span></td><td data-title="Before">Two columns with art beside the headline and install command.</td><td data-title="After">Two-line headline, lede and actions over dots. Same interactive file below, command in setup.</td></tr>
+          <tr><td><strong>Structure</strong><span class="stamp">Drift</span></td><td data-title="Before">Unnumbered sections and three gapped cards.</td><td data-title="After">Numbered heads, four joined steps, example output, §1–§4 trust cells, setup, closing line and footer.</td></tr>
+          <tr><td><strong>Components</strong><span class="stamp">Drift</span></td><td data-title="Before">Custom buttons, chips and link cards.</td><td data-title="After">Shared Astro slots, buttons, tags, cells, panels, stamp and paper card.</td></tr>
+          <tr><td><strong>Motion</strong><span class="stamp">Drift</span></td><td data-title="Before">Local control durations. The file advances on a timer.</td><td data-title="After">Shared timing for the interface. The illustration keeps discrete selection rather than a continuous animation loop.</td></tr>
+          <tr><td><strong>Playback</strong><span class="chip">Same</span></td><td data-title="Before">Keyboard controls, muted start, offscreen and reduced-motion pauses.</td><td data-title="After">Unchanged. First result still works without JavaScript.</td></tr>
+          <tr><td><strong>Accessibility</strong><span class="stamp">Drift</span></td><td data-title="Before">Amber 2px focus outline. Old mobile focus order.</td><td data-title="After">1.5px ink outline with 3px offset. The keyboard follows the new layout.</td></tr>
+          <tr><td><strong>First paint</strong><span class="stamp">Drift</span></td><td data-title="Before">Two captions could briefly appear together while the stylesheet loaded.</td><td data-title="After">Caption transitions start after the first frame. Auto, saved light and saved dark also pass on docs and 404.</td></tr>
+          <tr><td><strong>Docs</strong><span class="chip chip--ink">Skin</span></td><td data-title="Before">Nimbus sidebar, search and article scale.</td><td data-title="After">Kept by design. Only colour roles and theme handling are shared.</td></tr>
+        </tbody>
+      </table>
+      <div class="callout">Same means it already matched. Skin marks an intentional difference. Drift marks what needed to change.</div>
+      <div class="closing"><p class="display-3">See the patterns together.</p><a class="btn-primary btn-lg" href="../" data-site>Open Recall ↗</a></div>
+    </section>
+  </main>
+  <footer class="site-footer"><div class="column site-footer__bar"><a class="wordmark" href="#top">Recall</a><p>Source: site/DESIGN.md · design/patterns · Astro 7.3.3</p></div></footer>
+  <script>
+    const $ = selector => document.querySelector(selector);
+    const colours = ['page', 'ink', 'muted', 'line', 'edge', 'surface', 'panel', 'soft', 'dot', 'stop', 'accent'];
+    const constants = ['gutter', 'column-max', 'section-space', 'stack', 'r', 'ease-out', 'ease-snap', 't-fast', 't-base', 't-enter', 't-data'];
+    const css = getComputedStyle(root);
+    const value = key => css.getPropertyValue('--' + key).trim();
+    for (const name of colours) {
+      const card = document.createElement('div');
+      card.className = 'swatch mono';
+      card.innerHTML = '<div></div><strong>--' + name + '</strong><output></output>';
+      card.firstChild.style.background = 'var(--' + name + ')';
+      $('#palette').append(card);
+    }
+    for (const name of constants) {
+      const row = document.createElement('div');
+      row.className = 'bar between';
+      row.innerHTML = '<dt>--' + name + '</dt><dd></dd>';
+      row.lastChild.textContent = value(name);
+      $('#values').append(row);
+    }
+    const proof = $('#proof');
+    const files = location.protocol === 'file:';
+    const shots = files ? '../../.agents/atlas/artifacts/picasso/screenshots/' : 'proof/';
+    const hasProof = files || new URLSearchParams(location.search).has('proof');
+    if (files) document.querySelectorAll('[data-site]').forEach(a => a.href = '../dist/index.html');
+    let width = 1280;
+    let reduced = false;
+    let docs = false;
+    function render() {
+      const mode = root.dataset.theme;
+      $('#theme').textContent = mode === 'dark' ? 'Light mode' : 'Dark mode';
+      document.querySelectorAll('.swatch output').forEach((out, i) => out.textContent = value(colours[i]));
+      if (!hasProof) return;
+      proof.dataset.size = width;
+      proof.hidden = false;
+      const surface = docs ? 'docs' : 'home';
+      $('#caption').textContent = surface + ' / ' + width + 'px / ' + mode + (reduced ? ' / Reduced' : ' / Default');
+      document.querySelectorAll('.shot').forEach((link, i) => {
+        const filename = surface + (i ? '-after-' : '-before-') + width + (mode === 'dark' ? '-dark' : '') + (reduced ? '-reduced' : '') + '.png';
+        link.href = shots + filename;
+        link.setAttribute('aria-label', 'Full ' + surface + ' screenshot ' + (i ? 'after' : 'before') + ', ' + width + 'px');
+        link.firstChild.onerror = () => proof.hidden = true;
+        link.firstChild.src = link.href;
+      });
+    }
+    $('#theme').onclick = () => {
+      root.dataset.pref = root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+      render();
+    };
+    document.querySelectorAll('[data-width]').forEach(button => button.onclick = () => {
+      width = Number(button.dataset.width);
+      document.querySelectorAll('[data-width]').forEach(b => b.setAttribute('aria-pressed', b === button));
+      render();
+    });
+    $('#docs').onclick = () => {
+      docs = !docs;
+      $('#docs').setAttribute('aria-pressed', docs);
+      render();
+    };
+    $('#reduce').onclick = () => {
+      reduced = !reduced;
+      $('#reduce').setAttribute('aria-pressed', reduced);
+      render();
+    };
+    render();
+    const filter = $('#filter');
+    function find() {
+      const term = filter.value.toLowerCase().trim();
+      const records = [...$('#records').children];
+      let count = 0;
+      for (const record of records) {
+        record.hidden = !record.textContent.toLowerCase().includes(term);
+        if (!record.hidden) count++;
+      }
+      $('#empty').hidden = count !== 0;
+      $('#total').textContent = count + ' of ' + records.length + ' records';
+      $('.meter i').style.width = 100 * count / records.length + '%';
+    }
+    filter.oninput = find;
+    $('#example').onclick = () => { filter.value = 'cookies'; find(); };
+    $('#search').onsubmit = event => { event.preventDefault(); find(); };
+    $('#search').onreset = () => requestAnimationFrame(find);
+    find();
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    function modeLabel() {
+      $('#mode').textContent = motion.matches ? 'Reduced motion' : 'Standard motion';
+      $('#replay').disabled = motion.matches;
+    }
+    motion.addEventListener('change', modeLabel);
+    modeLabel();
+    $('#replay').onclick = () => {
+      const stamp = $('#arrive');
+      stamp.classList.remove('token-in');
+      void stamp.offsetWidth;
+      stamp.classList.add('token-in');
+      $('#bar').style.width = $('#bar').style.width === '72%' ? '100%' : '72%';
+    };
+    const tabs = [...document.querySelectorAll('.site-header__nav a')];
+    function currentTab() {
+      const current = tabs.findLast(tab => $(tab.hash).getBoundingClientRect().top <= 128);
+      const active = $('.site-header__nav [aria-current]');
+      if (active !== current) {
+        active?.removeAttribute('aria-current');
+        current?.setAttribute('aria-current', 'page');
+      }
+    }
+    addEventListener('scroll', currentTab, { passive: true });
+    currentTab();
+  </script>
+</body>
+</html>

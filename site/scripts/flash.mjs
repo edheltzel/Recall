@@ -1,8 +1,3 @@
-// Theme flash check. System scheme is forced opposite the saved choice, both
-// directions, on the landing page, CPU throttled 4x.
-// A frame counts only once the browser has painted. Chrome's blank
-// pre-navigation frame is not one of ours (it is pure black or pure white).
-
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -62,7 +57,7 @@ const cases = [
   { system: 'dark', saved: null, expect: 'dark' },
 ];
 
-const pages = ['/'];
+const pages = ['/', '/docs/', '/404.html'];
 
 const server = serve(root);
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -92,7 +87,7 @@ for (const pagePath of pages) {
       } catch (e) {}
       window.__frames = [];
       const sample = () => {
-        const cs = getComputedStyle(document.documentElement);
+        const cs = getComputedStyle(document.body || document.documentElement);
         window.__frames.push({
           t: performance.now(),
           theme: document.documentElement.dataset.theme || '',
@@ -111,6 +106,8 @@ for (const pagePath of pages) {
         themeAt: window.__recallThemeAt ?? null,
         firstPaint: first ? first.startTime : null,
         theme: document.documentElement.dataset.theme || '',
+        paper: getComputedStyle(document.body).backgroundColor,
+        ink: getComputedStyle(document.body).color,
         frames: window.__frames,
       };
     });
@@ -121,13 +118,16 @@ for (const pagePath of pages) {
     });
     const late = result.themeAt != null && result.firstPaint != null && result.themeAt > result.firstPaint;
     const label = `${pagePath} system=${item.system} saved=${item.saved || 'none'} expect=${item.expect}`;
-    if (wrong.length || late || result.theme !== item.expect) failed = true;
+    const palette = themeOf(parse(result.paper)) === item.expect &&
+      themeOf(parse(result.ink)) === (item.expect === 'light' ? 'dark' : 'light');
+    const mismatch = wrong.length || late || result.theme !== item.expect || !palette;
+    if (mismatch) failed = true;
     lines.push(
-      `${wrong.length || late || result.theme !== item.expect ? 'FAIL' : 'ok  '} ${label} themeAt=${
-        result.themeAt == null ? 'n/a' : result.themeAt.toFixed(0)
-      }ms firstPaint=${result.firstPaint == null ? 'n/a' : result.firstPaint.toFixed(0)}ms painted=${
+      `${mismatch ? 'FAIL' : 'ok  '} ${label} themeAt=${
+        result.themeAt == null ? 'n/a' : result.themeAt.toFixed(0) + 'ms'
+      } firstPaint=${result.firstPaint == null ? 'n/a' : result.firstPaint.toFixed(0)}ms painted=${
         painted.length
-      } wrong=${wrong.length}`,
+      } wrong=${wrong.length} palette=${palette ? 'ok' : 'wrong'}`,
     );
     await context.close();
   }

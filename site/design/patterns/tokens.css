@@ -1,0 +1,45 @@
+:root {
+  --page: var(--bg);
+  --ink: var(--text);
+  --muted: var(--t2);
+  --line: var(--b2);
+  --edge: var(--b3);
+  --surface: var(--s1);
+  --panel: var(--s2);
+  --soft: color-mix(in srgb, var(--ink) 6%, transparent);
+  --dot: color-mix(in srgb, var(--ink) 16%, transparent);
+  --stop: oklch(0.505 0.213 27.518);
+  --accent: var(--acc);
+
+  --font-sans: var(--font-words, "Geist Variable"), "Helvetica Neue", Arial, system-ui, sans-serif;
+  --font-mono: var(--font-data, "Geist Mono Variable"), ui-monospace, "SF Mono", Menlo, monospace;
+
+  --gutter: clamp(16px, 3.2vw, 44px);
+  --column-max: 1440px;
+  --section-space: clamp(52px, 6vw, 96px);
+  --stack: clamp(36px, 5vw, 64px);
+  --r: 2px;
+
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+  --ease-snap: cubic-bezier(.3, 1.4, .5, 1);
+  --t-fast: 140ms;
+  --t-base: 180ms;
+  --t-enter: 420ms;
+  --t-data: 600ms;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: var(--bg);
+  --ink: var(--text);
+  --muted: var(--t2);
+  --line: var(--b2);
+  --edge: var(--b3);
+  --surface: var(--s1);
+  --panel: var(--s2);
+  --soft: color-mix(in srgb, var(--ink) 8%, transparent);
+  --dot: color-mix(in srgb, var(--ink) 14%, transparent);
+  --stop: oklch(0.704 0.191 22.216);
+  --accent: var(--acc);
+}

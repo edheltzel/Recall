@@ -153,8 +153,10 @@ await page.locator('.tour').blur();
 await page.clock.fastForward(6500);
 await checkMatch(page, '87', 'pause holds the current result without focus or hover');
 await checkCues(0, 'automatic rotation and pause before opt-in are silent');
-const controls = ['.cp', '.btn', '.ghost', '.next-record', '.tour', '.card-sound'];
-await page.locator('.top .theme-toggle').focus();
+const controls = ['.hero__cta .btn-primary', '.hero__cta .btn', '.next-record', '.tour', '.card-sound'];
+await page.locator('.site-header .theme-toggle').focus();
+await page.keyboard.press('Tab');
+check(await page.locator('.site-header .btn-primary:focus').count() === 1, 'Tab reaches the header install link');
 for (const selector of controls) {
   await page.keyboard.press('Tab');
   check(await page.locator('.hero ' + selector + ':focus').count() === 1, 'Tab reaches ' + selector);
@@ -190,6 +192,50 @@ check(await sound.getAttribute('aria-pressed') === 'false', 'pointer mutes card 
 await next.click();
 await checkMatch(page, '142', 'manual selection still works while muted');
 await checkCues(0, 'muting silences manual selection');
+
+await sound.focus();
+await page.keyboard.press('Tab');
+check(await page.locator('.cmd .cp:focus').count() === 1, 'Tab reaches the install command after the example');
+
+function inspectLayout() {
+  const issues = [];
+  const label = el => el.id || el.className || el.tagName;
+  const visible = el => el instanceof HTMLElement && el.offsetWidth && getComputedStyle(el).visibility === 'visible';
+  for (const el of document.querySelectorAll('body, body *')) {
+    if (!visible(el)) continue;
+    const style = getComputedStyle(el);
+    if (el.clientWidth && el.scrollWidth > el.clientWidth + 1) issues.push('overflow: ' + label(el));
+    if (!['flex', 'grid'].includes(style.display)) continue;
+    const children = Array.from(el.children).filter(visible);
+    for (const [i, child] of children.entries()) {
+      const a = child.getBoundingClientRect();
+      for (const sibling of children.slice(i + 1)) {
+        const b = sibling.getBoundingClientRect();
+        if (Math.min(a.right, b.right) > Math.max(a.left, b.left) + 1 &&
+            Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top) + 1) {
+          issues.push('overlap: ' + label(child) + ' and ' + label(sibling));
+        }
+      }
+    }
+  }
+  return issues;
+}
+
+for (const colorScheme of ['light', 'dark']) {
+  const view = await browser.newPage({ colorScheme, reducedMotion: 'reduce' });
+  await view.goto(base);
+  await view.evaluate(() => document.fonts.ready);
+  for (const width of [375, 768, 1280]) {
+    await view.setViewportSize({ width, height: 900 });
+    const issues = await view.evaluate(inspectLayout);
+    check(!issues.length, colorScheme + ' ' + width + ' layout: ' + (issues.join(', ') || 'clear'));
+  }
+  await view.locator('.catalog').scrollIntoViewIfNeeded();
+  check(await view.locator('.tour').isHidden(), 'reduced motion hides playback in ' + colorScheme);
+  await view.locator('.next-record').click();
+  await checkMatch(view, '87', 'reduced motion still allows manual selection in ' + colorScheme);
+  await view.close();
+}
 
 await browser.close();
 server.close();

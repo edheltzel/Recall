@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "../../design/patterns/tokens.css";
+@import "./landing/tokens.css";
 
 @custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));
 
@@ -25,16 +27,15 @@
 	color-scheme: light;
 
 	/* Surfaces (paired with foregrounds for contrast) */
-	/* Recall: paper and accent from the landing page (styles/landing/tokens.css). */
-	--nb-background: #f6f5f1;
-	--nb-foreground: oklch(0.21 0 0);
+	--nb-background: var(--page);
+	--nb-foreground: var(--ink);
 
-	--nb-card: #fcfbf8;
+	--nb-card: var(--surface);
 	--nb-card-foreground: var(--nb-foreground);
 
 	--nb-muted: oklch(0.98 0 0);
 	/* 4.5:1 or better on every light surface, inline code included. */
-	--nb-muted-foreground: oklch(0.52 0 0);
+	--nb-muted-foreground: var(--muted);
 
 	--nb-accent: oklch(0.967 0 0);
 	--nb-accent-foreground: var(--nb-foreground);
@@ -44,17 +45,13 @@
 	--nb-primary-foreground: oklch(0.97 0 0);
 	--nb-primary-hover: oklch(0.371 0 0);
 
-	/* Brand — Nimbus steel, the accent of the Chrome palette: a grey with a
-	   trace of blue, so it reads apart from the pure-neutral ink. Used only
-	   for wayfinding: where you are (current page, section, tab) and what you
-	   can act on (focus, link hover). */
-	--nb-brand: #8a5a0c;
+	--nb-brand: var(--accent);
 	/* The current page's fill: a light wash of the brand. */
 	--nb-brand-wash: color-mix(in oklch, var(--nb-brand) 7%, transparent);
 
 	/* Borders / focus */
-	--nb-border: oklch(0.935 0 0);
-	--nb-border-strong: oklch(0.87 0 0);
+	--nb-border: var(--line);
+	--nb-border-strong: var(--edge);
 	--nb-selected: oklch(0.92 0 0);
 	/* Inline code's tint. */
 	--nb-code-tint: color-mix(in oklch, var(--nb-foreground) 4.5%, transparent);
@@ -74,8 +71,8 @@
 	--nb-warning-foreground: oklch(0.55 0.144 57.5);
 	--nb-warning-muted: oklch(0.931 0.107 94.6 / 0.2);
 
- 	--nb-danger: oklch(0.505 0.213 27.518);
- 	--nb-danger-foreground: oklch(0.505 0.213 27.518);
+	--nb-danger: var(--stop);
+	--nb-danger-foreground: var(--stop);
  	--nb-danger-muted: oklch(0.936 0.032 17.7 / 0.42);
  
 	/* API method palette — shared source of truth for the method chip across the
@@ -158,14 +155,7 @@
 [data-mode="dark"] {
 	color-scheme: dark;
 
-	--nb-background: #0b1113;
-	--nb-foreground: oklch(0.97 0 0);
-
-	--nb-card: #111a1d;
-	--nb-card-foreground: var(--nb-foreground);
-
 	--nb-muted: #060606;
-	--nb-muted-foreground: oklch(0.708 0 0);
 
 	--nb-accent: oklch(0.269 0 0);
 	--nb-accent-foreground: var(--nb-foreground);
@@ -174,11 +164,8 @@
 	--nb-primary-foreground: oklch(0.085 0 0);
 	--nb-primary-hover: oklch(0.7 0 0);
 
-	--nb-brand: #f5a524;
 	--nb-brand-wash: color-mix(in oklch, var(--nb-brand) 10%, transparent);
 
-	--nb-border: oklch(0.269 0 0);
-	--nb-border-strong: oklch(0.371 0 0);
 	--nb-selected: oklch(0.371 0 0);
 	--nb-code-tint: color-mix(in oklch, var(--nb-foreground) 6%, transparent);
 	--nb-ring: rgb(245 165 36 / 0.45);
@@ -195,8 +182,6 @@
 	--nb-warning-foreground: oklch(0.75 0.183 55.934);
 	--nb-warning-muted: oklch(0.353 0.079 65 / 0.37);
 
- 	--nb-danger: oklch(0.704 0.191 22.216);
- 	--nb-danger-foreground: oklch(0.704 0.191 22.216);
  	--nb-danger-muted: oklch(0.429 0.176 28.7 / 0.17);
  
 	/* API method palette — dark lines; text and tint follow the status tokens. */

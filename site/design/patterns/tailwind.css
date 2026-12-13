@@ -1,0 +1,15 @@
+@import "./tokens.css";
+@import "./patterns.css";
+
+@theme inline {
+  --color-page: var(--page);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-surface: var(--surface);
+  --color-panel: var(--panel);
+  --color-soft: var(--soft);
+  --color-stop: var(--stop);
+  --color-accent: var(--accent);
+}

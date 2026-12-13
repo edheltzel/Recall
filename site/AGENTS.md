@@ -9,13 +9,14 @@ The public site at https://recall.edheltzel.codes: the landing page at `/` and t
 ## Ownership
 
 - `src/pages/index.astro`, `src/layouts/Landing.astro`, `src/components/landing/`, `src/styles/landing/`, `src/scripts/`, `src/site.ts`, `public/loop/`, `public/og.png` — the landing page, its design and artwork. `scripts/og.py` regenerates `public/og.png`.
+- [DESIGN.md](DESIGN.md) defines the shared landing system and Recall skin. [design/index.html](design/index.html) renders the guide locally after npm ci. Keep design/ out of the public build.
 - `src/docs.ts` — the only list of published docs: file, URL, sidebar group and label.
 - `src/lib/docs-loader.ts` — reads those files from `../docs` at build time (title from the first `#` heading, meta description from the first prose paragraph, GitHub-relative links rewritten to site or GitHub URLs).
 - `src/pages/docs/[...slug].astro` — the docs route; the rest of `src/` (layouts, `components/ui/`, `pages/`, `styles/globals.css`) is the Nimbus starter, branded.
 - `public/_redirects` — Cloudflare Pages redirects for URLs from the earlier site.
 - `public/_headers` — Cloudflare Pages response headers (HSTS, Permissions-Policy, immutable cache for `/_astro/*`).
 - `scripts/unshallow.mjs` — runs before every build (`prebuild`) and fetches full git history when the clone is shallow, so pages get sitemap `lastmod` and "Last updated"; it keeps going without dates when the fetch fails.
-- `scripts/check-dist.mjs` and `scripts/{contrast,flash,install-box}.mjs` — post-build checks.
+- `scripts/check-dist.mjs` and `scripts/{contrast,flash,install-box}.mjs` check the build, including first-paint colours on landing, docs and 404, and reduced-motion layout at 375, 768 and 1280px.
 
 ## Local Contracts
 
@@ -23,7 +24,8 @@ The public site at https://recall.edheltzel.codes: the landing page at `/` and t
 - Docs content lives only in `../docs/*.md`. Never copy a doc into `site/`. Publish a doc by adding it to `src/docs.ts`; never publish `docs/AGENTS.md`, `docs/agents/`, `docs/adr/`, `docs/benchmarks/`, `docs/hosts/FOR_*.md`, `docs/releasing.md`, or `.agents/`.
 - Docs stay GitHub-friendly: no frontmatter, relative links, one `#` title. The loader adapts them; never add site-only syntax to `docs/`.
 - A page's URL is its `id` in `src/docs.ts`. Renaming one needs a `public/_redirects` entry.
-- Theme choice is shared across landing and docs through `localStorage["recall-theme"]`.
+- Theme choice is shared across landing and docs through `localStorage["recall-theme"]`. Keep the pre-paint scripts: landing validates Auto and handles blocked storage, while Nimbus also updates `data-theme` with `data-mode` on navigation. Import only the token layers into docs.
+- Copy shared patterns from MailClerk. Never patch `design/patterns/patterns.css` here. The Astro slots compose the landing page; only `design/patterns/tokens.css` maps roles to the Recall palette in `src/styles/landing/tokens.css`. Never replace or reskin the finished header illustration during a system update.
 - Card sounds are opt-in per page. Only a direct interaction with the catalog can play a cue. Keep automatic rotation, hover and page load silent; the controls must also work without Web Audio.
 - The homepage card file (`src/components/landing/CardFile.astro`) illustrates the terminal example, not a live database. Keep both tied to the same records in `src/pages/index.astro`. The first match must render without JavaScript; `src/scripts/hero.ts` adds navigation and pauses rotation for reduced motion and offscreen figures. `scripts/install-box.mjs` checks playback, audio opt-in, keyboard selection, fallback content, and mobile focus order against the built page.
 
