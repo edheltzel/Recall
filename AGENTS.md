@@ -83,7 +83,7 @@ Codebase scout reports (`do-recall-scout`, see `agent-skills/do-recall-scout/SKI
 
 - Use plain `git` for branches, commits, and pushes. Do all work on a feature branch (`type/short-name`), never directly on `main`; stage explicit paths, never the whole tree, because other tabs and agents may share the checkout.
 - Use `gh` for GitHub issues, pull requests, reviews, and Actions.
-- Create every GitHub PR as **`Atlas-Key`**. Before publishing, verify the authenticated API login is `Atlas-Key`; use account-scoped credentials for this repository rather than changing another project's active account. If that identity is unavailable, stop instead of creating the PR as another user.
+- Use **`Atlas-Key`** to create a GitHub PR only when that account has access to this repository. Otherwise, use an authenticated account that already has access; do not add access just to publish or change another project's active account. Verify the authenticated API login matches the account selected.
 - The required reviewer is defined in [`.github/CODEOWNERS`](.github/CODEOWNERS). Request that reviewer on every PR, including automated publishing and drafts; after creation, verify author and reviewer through `gh`. Existing PR authors cannot be changed; do not close/recreate a PR without explicit permission.
 - Maintainer release exception: `npm run release:{major,minor,patch}` runs the documented one-command release from clean, synchronized `main`. It owns the version commit, annotated tag, atomic push, and GitHub release. Do not use it to publish feature work around the normal PR gate. See [`docs/releasing.md`](docs/releasing.md).
 ### Issue tracker
