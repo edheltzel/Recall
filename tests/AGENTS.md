@@ -12,6 +12,8 @@ Automated coverage for the CLI, MCP server, hooks, data layer, libraries, instal
 
 ## Local Contracts
 
+- Empryo lifecycle tests require isolated homes and a stub CLI. The packed MCP / Stop proof does not establish SessionStart delivery.
+
 - Runner is `bun:test` — NOT vitest, despite the devDependency. Import from `bun:test`.
 - Test files are `tests/**/*.test.ts`.
 - Reuse `fixtures/` rather than inlining large fixtures; use `helpers/setup.ts` for harness setup.

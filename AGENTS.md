@@ -123,6 +123,8 @@ Before adding code or content, search for an existing definition and extend it. 
 
 ## Key Conventions
 
+- Empryo setup reuses Claude Stop. `lib/empryo-mcp.ts` owns registration and skill receipts; never register a second capture hook.
+
 - **Runtime**: Bun (not Node). Uses `bun:sqlite` directly. Shebangs are `#!/usr/bin/env bun`.
 - **npm name**: never install `recall-memory` from the npm registry (unrelated package, #312); use the source checkout or a local `npm pack` tarball.
 - **Build**: tsup produces ESM. Build script replaces node shebang with bun shebang.

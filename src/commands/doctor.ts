@@ -10,6 +10,7 @@ import { checkAllFts } from '../lib/repair.js';
 import { getLifecycleSearchReadiness } from '../lib/lifecycle-search.js';
 import { VERSION } from '../version.js';
 import { CLAUDE_PLUGIN_ID, claudeMcpConfigTargets, claudePaths, claudePluginState, inspectClaudeCli, type ClaudePluginState } from '../hosts/claude.js';
+import { probeEmpryo } from '../hosts/empryo.js';
 import type { McpConfigTarget } from '../hosts/types.js';
 import { getRecallHome, recallUserHome } from '../lib/runtime-paths.js';
 import {
@@ -1107,6 +1108,7 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<void> {
   // command surface — the sole command surface since #228.
   results.push(probeSkillSurface(root));
   results.push(probeClaudePlugin(home, root, pluginState));
+  results.push(...probeEmpryo(home, root, getDbPath()));
 
   const mcpEnvCheck = probeMcpEnv({
     targets: claudeMcpConfigTargets(home),
