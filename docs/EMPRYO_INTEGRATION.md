@@ -88,7 +88,11 @@ What is left out:
 - Any log whose `meta` line is not format version 1. A new Empryo log format captures nothing until the adapter learns it.
 - Session logs larger than 128 MiB. The adapter skips the whole log.
 
-Rows are tagged `automatic-capture,empryo`. The Claude Stop hook never falls back to a Claude transcript for an Empryo session, so an Empryo turn cannot trigger extraction of an unrelated Claude session in the same directory.
+Recall stores the visible prompt and final answer as separate messages. A linked Git worktree keeps its own working directory but uses the main checkout's folder name as its project. Earlier flattened messages are not rewritten.
+
+After capture, the shared Stop worker sends completed visible turns from the session log (subject to the SessionEnd size limit) to the configured Automatic-capture Extractor. The usual minimum length, growth, retry and quality checks apply. Decisions, learnings and breadcrumbs go to SQLite, not Claude's Markdown archive. If extraction fails, the basic summary remains available.
+
+Summary rows are tagged `automatic-capture,empryo`. The Claude Stop hook never falls back to a Claude transcript for an Empryo session, so an Empryo turn cannot trigger extraction of an unrelated Claude session in the same directory.
 
 Several tabs can finish close together, and each `Stop` hook may read the log after all of them landed. Sending every recent tab's latest turn covers that case. A tab with two turns between `Stop` hooks, or one idle more than 10 minutes behind the newest turn, still loses the older turn.
 

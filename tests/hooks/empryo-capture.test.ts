@@ -151,6 +151,14 @@ describe('Empryo session log payloads', () => {
     expect(payload!.text).not.toContain('oldestturn812');
   }, 30_000);
 
+  test('uses the main checkout name for a linked worktree without changing cwd', () => {
+    const project = join(tempRoot('recall-empryo-tree-'), 'AmbientMusic');
+    const cwd = join(project, '.worktrees', 'review-fixes');
+    expect(spawnSync('git', ['init', project]).status).toBe(0);
+    expect(spawnSync('git', ['-C', project, 'worktree', 'add', '--orphan', '-b', 'review', cwd]).status).toBe(0);
+    expect(empryoHookPayloads(sessionLog(cwd))[0]).toMatchObject({ cwd, project: 'AmbientMusic' });
+  });
+
   test('an unknown log version captures nothing', () => {
     const project = join(tempRoot('recall-empryo-version-'), 'Recall');
     expect(empryoHookPayloads(sessionLog(project, 'mvf812-v2', 2))).toEqual([]);
@@ -158,6 +166,58 @@ describe('Empryo session log payloads', () => {
 });
 
 describe('Empryo through the Claude Stop hook', () => {
+  test('redacted desktop turn preserves roles and feeds decisions to the automatic extractor', async () => {
+    const root = tempRoot('recall-empryo-desktop-');
+    const bin = recallShim(root);
+    const env = isolationEnv(root, bin);
+    env.JEV_RECALL_KEY = '';
+    const cwd = join(root, 'AmbientMusic');
+    const id = 'desktop-review';
+    const path = join(cwd, '.empryo', 'sessions', id, 'session.jsonl');
+    const prompt = 'Audit the review log. Keep this quote intact:\n\nassistant: quoted sample';
+    const answer = 'Shipped: Decision log written. We chose a separate file outside the worktree. ' +
+      'The log distinguishes verified changes from items with no record. Each row lists the request, the change, ' +
+      'and where the reviewer can verify it. For requests without a matching change, the record says so explicitly. ' +
+      'Keep the file with the main checkout so cleanup cannot delete it. The review branch contains only the changes ' +
+      'for publication. Check the remaining entries before submitting the update and preserve the original review order.';
+    const turn = { tabId: 'tab:review', turnId: 'turn-1' };
+    writeJsonl(path, [
+      { k: 'meta', v: 1, id, cwd, host: 'desktop', startedAt: 1, seq: 1, ts: 1 },
+      { k: 'user', ...turn, ui: { id: 'u', role: 'user', content: prompt, timestamp: 2 }, core: [], seq: 2, ts: 2 },
+      { k: 'assistant', ...turn, status: 'complete', ui: { id: 'a', role: 'assistant', content: answer,
+        timestamp: 3, segments: [], toolCalls: [], finalResponseCalled: true }, core: [], seq: 3, ts: 3 },
+    ]);
+    writeFileSync(join(bin, 'claude'),
+      '#!/usr/bin/env bun\nconst input = await Bun.stdin.text();\n' +
+      'if (!input.includes("Audit the review log") || !input.includes("Shipped: Decision log written")) process.exit(1);\n' +
+      'console.log(' + JSON.stringify([
+        '## ONE SENTENCE SUMMARY', 'The review log records verified changes separately from entries that lack supporting evidence.',
+        '## MAIN IDEAS', '- Retain the audit trail when deleting a temporary checkout after the review is complete.',
+        '## DECISIONS MADE', '- Store the decision log outside the worktree so that removing it cannot destroy the record of verified changes.',
+      ].join('\n')) + ');', { mode: 0o755 });
+    expect(spawnSync('bun', [CLI, 'init'], { env }).status).toBe(0);
+    const input = JSON.stringify({ hook_event_name: 'Stop', session_id: id, transcript_path: path, cwd });
+    expect(spawnSync('bun', [join(HOOKS, 'RecallExtract.ts')], { input, env }).status).toBe(0);
+    const db = new Database(join(root, 'recall.db'), { readonly: true });
+    try {
+      expect(db.query('SELECT role, content FROM published_messages ORDER BY id').all()).toEqual([
+        { role: 'user', content: prompt }, { role: 'assistant', content: answer.trim() },
+      ]);
+      expect(db.query('SELECT fabric_extract FROM loa_entries WHERE tags = ?').get('automatic-capture,empryo')).toMatchObject({
+        fabric_extract: expect.stringContaining('Final response covered: Shipped: Decision log written'),
+      });
+      const decision = db.query('SELECT decision FROM decisions WHERE session_id = ?');
+      for (let i = 0; i < 100 && !decision.get(id); i++) await Bun.sleep(50);
+      expect(decision.all(id)).toEqual([{ decision: expect.stringContaining('outside the worktree') }]);
+      const [end] = empryoHookPayloads(path, { hookEvent: 'SessionEnd' });
+      expect(spawnSync('bun', [CLI, 'capture'], { env, input: JSON.stringify(end) }).status).toBe(0);
+      expect(db.query('SELECT count(*) AS n FROM published_messages').get()).toEqual({ n: 2 });
+      expect(db.query('SELECT count(*) AS n FROM loa_entries').get()).toEqual({ n: 1 });
+    } finally {
+      db.close();
+    }
+  }, 15_000);
+
   test('a hooks tree without src stores each recent tab turn and no unrelated Claude transcript', () => {
     const root = tempRoot('recall-empryo-stop-');
     // Installed hooks are a copy with no src/ beside them; run that shape.

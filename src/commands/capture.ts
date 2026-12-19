@@ -2,6 +2,7 @@
 // Flags and stdin JSON share one validator, then feed host-ingest as raw text.
 
 import { existsSync, readFileSync, statSync } from 'fs';
+import { decodeEmpryoTurns } from '../../hooks/lib/hosts/empryo/ambient-capture.js';
 import { randomUUID } from 'crypto';
 import {
   ingestHostTranscript,
@@ -41,6 +42,7 @@ export interface CapturePayload {
   harness: string;
   event: CaptureEvent;
   text: string;
+  messages?: HostTranscript['messages'];
   sessionId?: string;
   cwd?: string;
   project?: string;
@@ -148,7 +150,11 @@ export function validateCapturePayload(raw: Record<string, unknown>): CapturePay
     throw new CaptureValidationError('invalid session_id');
   }
 
+  const messages = raw.harness === 'empryo' && raw.turns !== undefined
+    ? decodeEmpryoTurns(raw.text, raw.turns) : undefined;
+  if (messages === null) throw new CaptureValidationError('invalid Empryo turn boundaries');
   return {
+    ...(messages && { messages }),
     contract,
     harness: raw.harness,
     event: raw.event as CaptureEvent,
@@ -163,7 +169,7 @@ export function ingestCaptureText(payload: CapturePayload): HostIngestResult {
   const input: HostTranscript = {
     source: payload.harness,
     sessionId: payload.sessionId ?? randomUUID(),
-    messages: [{
+    messages: payload.messages ?? [{
       role: 'user',
       content: payload.text,
       sourcePosition: payload.harness === 'grok' || payload.harness === 'omp' ? 0 : undefined,

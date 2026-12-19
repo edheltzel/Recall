@@ -2,7 +2,7 @@ import { Database } from 'bun:sqlite';
 import { createHash } from 'crypto';
 import { closeSync, mkdtempSync, openSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { basename, join } from 'path';
 import { getDb } from '../db/connection.js';
 import { chunked, SQLITE_SAFE_CHUNK_SIZE } from './chunk.js';
 import { detectProject } from './project.js';
@@ -1116,7 +1116,9 @@ function upsertSessionRecord(
     VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT(session_id) DO UPDATE SET
       ended_at = COALESCE(excluded.ended_at, sessions.ended_at),
-      project = COALESCE(sessions.project, excluded.project),
+      project = CASE WHEN sessions.source = 'empryo' AND excluded.source = 'empryo'
+        AND sessions.cwd = excluded.cwd AND sessions.project = ? AND excluded.project IS NOT NULL
+        THEN excluded.project ELSE COALESCE(sessions.project, excluded.project) END,
       cwd = COALESCE(sessions.cwd, excluded.cwd),
       source = excluded.source
   `).run(
@@ -1125,7 +1127,8 @@ function upsertSessionRecord(
     endedAt,
     prepared.project ?? null,
     prepared.cwd ?? null,
-    input.source
+    input.source,
+    prepared.cwd ? basename(prepared.cwd) : null
   );
 }
 

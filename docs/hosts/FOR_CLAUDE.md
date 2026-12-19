@@ -189,7 +189,9 @@ When you need information about past work or project context, follow this priori
 
 ## How Extraction Works
 
-When a session ends, the `RecallExtract` hook writes Automatic-capture LoA:
+For Empryo sessions using this hook, see [Empryo capture](../EMPRYO_INTEGRATION.md#how-capture-works).
+
+When a Claude session ends, the `RecallExtract` hook writes Automatic-capture LoA:
 
 1. Reads the conversation JSONL file
 2. Runs the Automatic-capture Extractor (default `claude-cli`, then `ollama`, unless `extraction.automatic` is set)
