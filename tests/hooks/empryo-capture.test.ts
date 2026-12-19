@@ -151,10 +151,11 @@ describe('Empryo session log payloads', () => {
     expect(payload!.text).not.toContain('oldestturn812');
   }, 30_000);
 
-  test('uses the main checkout name for a linked worktree without changing cwd', () => {
-    const project = join(tempRoot('recall-empryo-tree-'), 'AmbientMusic');
-    const cwd = join(project, '.worktrees', 'review-fixes');
-    expect(spawnSync('git', ['init', project]).status).toBe(0);
+  test.each([false, true])('resolves a linked worktree without changing cwd (bare: %s)', bare => {
+    const root = tempRoot('recall-empryo-tree-');
+    const project = join(root, bare ? 'AmbientMusic.git' : 'AmbientMusic');
+    const cwd = join(bare ? root : project, '.worktrees', 'review-fixes');
+    expect(spawnSync('git', ['init', ...(bare ? ['--bare'] : []), project]).status).toBe(0);
     expect(spawnSync('git', ['-C', project, 'worktree', 'add', '--orphan', '-b', 'review', cwd]).status).toBe(0);
     expect(empryoHookPayloads(sessionLog(cwd))[0]).toMatchObject({ cwd, project: 'AmbientMusic' });
   });
@@ -166,6 +167,51 @@ describe('Empryo session log payloads', () => {
 });
 
 describe('Empryo through the Claude Stop hook', () => {
+  test('native replay replaces only matching legacy turns across the upgrade', () => {
+    const root = tempRoot('recall-empryo-upgrade-');
+    const env = isolationEnv(root, recallShim(root));
+    const path = join(root, '.empryo', 'sessions', 's1', 'session.jsonl');
+    const rows: unknown[] = [{ k: 'meta', v: 1, id: 's1', cwd: root }];
+    const capture = (payload: unknown) => {
+      const result = spawnSync('bun', [CLI, 'capture'], { env, input: JSON.stringify(payload) });
+      expect(result.status).toBe(0);
+    };
+    const append = (n: number) => {
+      const turn = { tabId: 'main', turnId: String(n) };
+      rows.push({ ...turn, k: 'user', ui: { content: 'prompt number ' + n } },
+        { ...turn, k: 'assistant', status: 'complete', ui: { content: 'answer number ' + n } });
+      writeJsonl(path, rows);
+    };
+    expect(spawnSync('bun', [CLI, 'init'], { env }).status).toBe(0);
+    append(1);
+    const [first] = empryoHookPayloads(path);
+    const legacy = { ...first, turns: undefined };
+    capture(legacy);
+    capture(first);
+    const db = new Database(join(root, 'recall.db'), { readonly: true });
+    try {
+      const messages = db.query('SELECT role, content FROM published_messages WHERE session_id = ? ORDER BY id');
+      const pair = (n: number) => [
+        { role: 'user', content: 'prompt number ' + n },
+        { role: 'assistant', content: 'answer number ' + n },
+      ];
+      expect(messages.all('s1')).toEqual(pair(1));
+      append(2);
+      const [end] = empryoHookPayloads(path, { hookEvent: 'SessionEnd' });
+      capture(end);
+      capture(end);
+      expect(messages.all('s1')).toEqual([...pair(1), ...pair(2)]);
+      expect(db.query('SELECT message_count FROM loa_entries').get()).toEqual({ message_count: 4 });
+      capture({ ...legacy, session_id: 's2' });
+      capture({ ...end, session_id: 's2', turns: undefined });
+      capture({ ...legacy, session_id: 's2', text: 'older unreplayed note' });
+      capture({ ...end, session_id: 's2' });
+      expect(messages.all('s2')).toEqual([{ role: 'user', content: 'older unreplayed note' }, ...pair(1), ...pair(2)]);
+    } finally {
+      db.close();
+    }
+  }, 15_000);
+
   test('redacted desktop turn preserves roles and feeds decisions to the automatic extractor', async () => {
     const root = tempRoot('recall-empryo-desktop-');
     const bin = recallShim(root);
