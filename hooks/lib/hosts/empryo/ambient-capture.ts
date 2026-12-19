@@ -8,8 +8,8 @@
 
 import { spawnSync } from 'child_process';
 import { createHash } from 'crypto';
-import { readFileSync, statSync } from 'fs';
-import { basename, dirname } from 'path';
+import { lstatSync, readFileSync, realpathSync, statSync } from 'fs';
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'path';
 import {
   CAPTURE_MAX_BYTES,
   capturePayload,
@@ -162,13 +162,28 @@ function sessionEndPayload(turns: CompletedTurn[], probe: CapturePayload<'empryo
 }
 
 function mainCheckout(cwd: string): string | undefined {
-  const git = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir', '--git-dir'], {
-    cwd, encoding: 'utf8', timeout: 2000,
-  });
-  if (git.status !== 0) return undefined;
-  const [common, local] = git.stdout.trim().split('\n');
-  if (!local || common === local) return undefined;
-  return basename(common) === '.git' ? basename(dirname(common)) : basename(common, '.git');
+  if (!isAbsolute(cwd) || /[\r\n\0]/.test(cwd)) return undefined;
+  try {
+    if (!statSync(cwd).isDirectory()) return undefined;
+    const git = spawnSync('git', [
+      'rev-parse', '--path-format=absolute', '--git-common-dir', '--git-dir', '--show-toplevel',
+    ], { cwd, encoding: 'utf8', timeout: 2000, env: { PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: '1' } });
+    if (git.status !== 0) return undefined;
+    const lines = git.stdout.replace(/\r?\n$/, '').split(/\r?\n/);
+    if (lines.length !== 3 || !lines.every(isAbsolute)) return undefined;
+    const [common, local, root] = lines.map(path => realpathSync(path));
+    if (dirname(local) !== join(common, 'worktrees')) return undefined;
+    const actual = realpathSync(cwd);
+    if (actual !== root && !actual.startsWith(root + sep)) return undefined;
+    const backlink = join(local, 'gitdir');
+    const info = lstatSync(backlink);
+    if (!info.isFile() || info.size > 8192 || !lstatSync(join(root, '.git')).isFile()) return undefined;
+    const target = readFileSync(backlink, 'utf8').replace(/\r?\n$/, '');
+    if (realpathSync(resolve(local, target)) !== join(root, '.git')) return undefined;
+    return basename(common) === '.git' ? basename(dirname(common)) : basename(common, '.git');
+  } catch {
+    return undefined;
+  }
 }
 
 /** Payloads an Empryo Stop / SessionEnd hook sends for this session log. */
