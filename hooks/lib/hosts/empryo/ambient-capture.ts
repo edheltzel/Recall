@@ -167,7 +167,8 @@ function mainCheckout(cwd: string): string | undefined {
   });
   if (git.status !== 0) return undefined;
   const [common, local] = git.stdout.trim().split('\n');
-  return local && common !== local && basename(common) === '.git' ? basename(dirname(common)) : undefined;
+  if (!local || common === local) return undefined;
+  return basename(common) === '.git' ? basename(dirname(common)) : basename(common, '.git');
 }
 
 /** Payloads an Empryo Stop / SessionEnd hook sends for this session log. */
