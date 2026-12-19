@@ -45,7 +45,7 @@ TypeScript hooks are installed as per-file symlinks into `~/.claude/hooks/` from
 - The host-neutral extraction cascade + topic/summary helpers live in `lib/extract-model.ts`; they honor the resolved automatic Extractor. Native providers register through `lib/hosts/index.ts`, with Claude-specific behavior in `lib/hosts/claude/extraction-provider.ts`. Reuse the provider interface; don't call a native model command from generic hook code.
 - Mid-session learning loop logic is `lib/insession.ts` (pure/dbPath-injectable: config, cadence, window slice, lock-cooperative extraction). `RecallInSession.ts` is the thin hook wrapper.
 - Correction capture (#52) is the pure `lib/correction-detector.ts` (two-pass strong/weak+directive/negative classifier) plus `handleCorrection`/`correctionAllowed`/`readCorrectionsConfig` in `lib/insession.ts`. It writes VERBATIM user text, so it `scrub()`s before `writeLearningsBatch` and rate-limits 1-per-3 prompts via the MONOTONIC `prompts_seen`/`last_correction_turn` columns (never the per-window `turns_seen`, which `resetWindow` zeroes).
-- Reuse `lib/extraction-{lock,semaphore,tracker}.ts` for locking/concurrency/dedup state — don't reinvent it.
+- Reuse `lib/extraction-{lock,semaphore,tracker}.ts` for locking/concurrency/dedup state. Both sides of a detached extraction transfer the same reservation to the worker PID before proceeding; only the owner releases it.
 - Claude Code project-folder path encoding is `lib/hosts/claude/path-encoding.ts`.
 
 ## Verification

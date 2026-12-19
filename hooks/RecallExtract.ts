@@ -42,7 +42,7 @@ import {
   markAsFailed as trackerMarkAsFailed,
 } from './lib/extraction-tracker';
 import { childAcquireLock, childReleaseLock } from './lib/extraction-lock';
-import { acquireSemaphore, releaseSemaphore } from './lib/extraction-semaphore';
+import { acquireSemaphore, handoffSemaphore } from './lib/extraction-semaphore';
 import { migrateTrackerJson } from './lib/extraction-migration';
 import { getDbPath } from './lib/sqlite-writers';
 import type { DualWriteResult } from './lib/extraction-parsers';
@@ -288,21 +288,11 @@ function markAsFailed(convPath: string, error?: string): void {
   releaseChildLockSafe(convPath);
 }
 
-/**
- * Release the per-conversation lock + semaphore slot.
- *
- * The semaphore row (extraction_locks PK on conversation_path) doubles as
- * the per-conv lock, so releasing the semaphore is sufficient regardless of
- * whether the parent or the child inserted the row. We also call the
- * pid-checked childReleaseLock as a defense — no-op if PIDs don't match,
- * useful when --reextract* acquired the row under the current PID.
- */
 function releaseChildLockSafe(convPath: string): void {
   try {
     const dbPath = getDbPath();
     if (!existsSync(dbPath)) return;
     childReleaseLock(dbPath, convPath, process.pid);
-    releaseSemaphore(dbPath, convPath);
   } catch {}
 }
 
@@ -994,9 +984,11 @@ if (process.argv.includes('--reextract-md')) {
   const cwd = process.argv[idx + 2];
   if (convPath && cwd) {
     logExtract(`BACKGROUND: Starting extraction for ${convPath}`);
-    // Parent (main()) already acquired the semaphore slot keyed on convPath.
-    // The semaphore row IS the per-conv lock (extraction_locks PK is
-    // conversation_path), so no additional child-side acquire is needed.
+    if (process.env.RECALL_LOCK_PARENT_PID) {
+      const parent = Number(process.env.RECALL_LOCK_PARENT_PID);
+      const owner = parent === process.ppid ? parent : process.pid;
+      if (!handoffSemaphore(getDbPath(), convPath, owner, process.pid)) process.exit(0);
+    }
     extractAndAppend(convPath, cwd, process.env.RECALL_EMPRYO_SESSION_ID).then(() => {
       logExtract(`BACKGROUND: Extraction complete`);
       process.exit(0);
@@ -1124,6 +1116,8 @@ async function main() {
       }
     }
 
+    if (empryo && !parentHoldsSlot) process.exit(0);
+
     // Spawn self in background with --extract flag.
     // This way: session exits immediately AND all memory files get updated.
     // Resolve bun dynamically — don't assume ~/.bun/bin (could be Homebrew, nix, etc.)
@@ -1144,8 +1138,14 @@ async function main() {
       child = spawn(bunPath, ['run', import.meta.path, '--extract', conversationPath, cwd], {
         detached: true,
         stdio: 'ignore',
-        env: { ...process.env, CLAUDECODE: '', RECALL_EMPRYO_SESSION_ID: empryo ? hints.sessionId : undefined },
+        env: {
+          ...process.env, CLAUDECODE: '',
+          RECALL_EMPRYO_SESSION_ID: empryo ? hints.sessionId : undefined,
+          RECALL_LOCK_PARENT_PID: parentHoldsSlot ? String(process.pid) : undefined,
+        },
       });
+      if (!child.pid) throw new Error('No extraction worker PID');
+      if (parentHoldsSlot) handoffSemaphore(parentDbPath, conversationPath, process.pid, child.pid);
       child.unref();
     } catch (spawnErr: any) {
       // Spawn failed AFTER we acquired the slot — release so capacity isn't
