@@ -88,7 +88,7 @@ What is left out:
 - Any log whose `meta` line is not format version 1. A new Empryo log format captures nothing until the adapter learns it.
 - Session logs larger than 128 MiB. The adapter skips the whole log.
 
-Recall stores the visible prompt and final answer as separate messages. A linked Git worktree keeps its own working directory but uses the main checkout's folder name as its project. Earlier flattened messages are not rewritten.
+Recall stores the visible prompt and final answer as separate messages. A linked Git worktree keeps its own working directory but uses the main checkout's folder name as its project. When a turn or complete session is replayed after an upgrade, Recall retires an exact match for the old combined message. Unmatched history stays searchable.
 
 After capture, the shared Stop worker sends completed visible turns from the session log (subject to the SessionEnd size limit) to the configured Automatic-capture Extractor. The usual minimum length, growth, retry and quality checks apply. Decisions, learnings and breadcrumbs go to SQLite, not Claude's Markdown archive. If extraction fails, the basic summary remains available.
 

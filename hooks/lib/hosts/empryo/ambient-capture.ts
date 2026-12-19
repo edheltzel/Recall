@@ -200,6 +200,7 @@ export function empryoHookPayloads(path: string, hints?: CaptureHints): EmpryoCa
 export function decodeEmpryoTurns(text: string, turns: unknown) {
   if (!Array.isArray(turns) || !turns.length) return null;
   const messages: { role: 'user' | 'assistant'; content: string; nativeId: string }[] = [];
+  const legacyUserTexts: string[] = [];
   let offset = 0;
   for (const boundary of turns) {
     if (!Array.isArray(boundary) || boundary.length !== 3) return null;
@@ -209,6 +210,7 @@ export function decodeEmpryoTurns(text: string, turns: unknown) {
       if (!text.startsWith(TURN_SEPARATOR, offset)) return null;
       offset += TURN_SEPARATOR.length;
     }
+    const start = offset;
     for (const [role, prefix, length] of [['user', USER, prompt], ['assistant', ASSISTANT, answer]] as const) {
       if (!Number.isSafeInteger(length) || length < 1 || !text.startsWith(prefix, offset)) return null;
       offset += prefix.length;
@@ -217,6 +219,8 @@ export function decodeEmpryoTurns(text: string, turns: unknown) {
       messages.push({ role, content, nativeId: id + ':' + role });
       offset += length;
     }
+    legacyUserTexts.push(text.slice(start, offset));
   }
-  return offset === text.length ? messages : null;
+  if (legacyUserTexts.length > 1) legacyUserTexts.push(text);
+  return offset === text.length ? { messages, legacyUserTexts } : null;
 }

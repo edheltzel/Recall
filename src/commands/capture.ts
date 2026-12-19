@@ -43,6 +43,7 @@ export interface CapturePayload {
   event: CaptureEvent;
   text: string;
   messages?: HostTranscript['messages'];
+  legacyUserTexts?: string[];
   sessionId?: string;
   cwd?: string;
   project?: string;
@@ -150,11 +151,11 @@ export function validateCapturePayload(raw: Record<string, unknown>): CapturePay
     throw new CaptureValidationError('invalid session_id');
   }
 
-  const messages = raw.harness === 'empryo' && raw.turns !== undefined
+  const decoded = raw.harness === 'empryo' && raw.turns !== undefined
     ? decodeEmpryoTurns(raw.text, raw.turns) : undefined;
-  if (messages === null) throw new CaptureValidationError('invalid Empryo turn boundaries');
+  if (decoded === null) throw new CaptureValidationError('invalid Empryo turn boundaries');
   return {
-    ...(messages && { messages }),
+    ...decoded,
     contract,
     harness: raw.harness,
     event: raw.event as CaptureEvent,
@@ -169,6 +170,7 @@ export function ingestCaptureText(payload: CapturePayload): HostIngestResult {
   const input: HostTranscript = {
     source: payload.harness,
     sessionId: payload.sessionId ?? randomUUID(),
+    legacyUserTexts: payload.legacyUserTexts,
     messages: payload.messages ?? [{
       role: 'user',
       content: payload.text,
