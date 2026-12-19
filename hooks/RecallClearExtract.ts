@@ -36,7 +36,7 @@ import { appendFileSync } from 'fs';
 import { pickPreviousJsonl } from './lib/pick-previous-jsonl';
 import { getDbPath } from './lib/sqlite-writers';
 import { wasAlreadyExtracted as trackerWasAlreadyExtracted } from './lib/extraction-tracker';
-import { acquireSemaphore, releaseSemaphore } from './lib/extraction-semaphore';
+import { acquireSemaphore, handoffSemaphore, releaseSemaphore } from './lib/extraction-semaphore';
 
 const PROJECTS_DIR = join(process.env.HOME!, '.claude', 'projects');
 const EXTRACT_LOG = join(process.env.HOME!, '.claude', 'MEMORY', 'EXTRACT_LOG.txt');
@@ -172,7 +172,7 @@ async function main(): Promise<void> {
 
   // RecallExtract.ts must exist where the installer put it.
   if (!existsSync(SESSION_EXTRACT_PATH)) {
-    if (semHeld) releaseSemaphore(dbPath, prevPath);
+    if (semHeld) releaseSemaphore(dbPath, prevPath, process.pid);
     logExtract(`SESSION_EXTRACT_MISSING: expected ${SESSION_EXTRACT_PATH} — release slot, exit`);
     process.exit(0);
   }
@@ -187,13 +187,15 @@ async function main(): Promise<void> {
       {
         detached: true,
         stdio: 'ignore',
-        env: { ...process.env, CLAUDECODE: '' },
+        env: { ...process.env, CLAUDECODE: '', RECALL_LOCK_PARENT_PID: String(process.pid) },
       }
     );
+    if (!child.pid) throw new Error('No extraction worker PID');
+    handoffSemaphore(dbPath, prevPath, process.pid, child.pid);
     child.unref();
     logExtract(`SPAWNED: pid=${child.pid} previous=${prevPath}`);
   } catch (spawnErr: any) {
-    if (semHeld) releaseSemaphore(dbPath, prevPath);
+    if (semHeld) releaseSemaphore(dbPath, prevPath, process.pid);
     logExtract(`SPAWN_FAILED: ${spawnErr?.message || spawnErr} — released slot`);
   }
 
