@@ -12,7 +12,7 @@ Automated coverage for the CLI, MCP server, hooks, data layer, libraries, instal
 
 ## Local Contracts
 
-- Empryo lifecycle tests require isolated homes and a stub CLI. Test Stop against the real capture command with an isolated extractor in `hooks/empryo-capture.test.ts`. Cover legacy-to-native replay and linked worktrees with both bare and non-bare repositories. The packed MCP / Stop proof does not establish SessionStart delivery.
+- Empryo lifecycle tests require isolated homes and a stub CLI. Test Stop against the real capture command with an absolute command fixture and no fallback in `hooks/empryo-capture.test.ts`. Wait for the worker lock to clear before teardown. Cover legacy-to-native replay and linked worktrees with both bare and non-bare repositories. The packed MCP / Stop proof does not establish SessionStart delivery.
 
 - Runner is `bun:test` — NOT vitest, despite the devDependency. Import from `bun:test`.
 - Test files are `tests/**/*.test.ts`.

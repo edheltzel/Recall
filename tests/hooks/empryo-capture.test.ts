@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { spawnSync } from 'child_process';
 import { Database } from 'bun:sqlite';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs';
 import { homedir, tmpdir } from 'os';
-import { join } from 'path';
+import { basename, join, relative } from 'path';
 import { CAPTURE_MAX_BYTES, payloadBytes } from '../../hooks/lib/hosts/capture-door';
 import { empryoHookPayloads, isEmpryoTranscript } from '../../hooks/lib/hosts/empryo/ambient-capture';
 
@@ -38,9 +38,30 @@ function tempRoot(prefix: string): string {
   return root;
 }
 
+async function waitFor(predicate: () => boolean): Promise<void> {
+  for (let i = 0; i < 200; i++) {
+    if (predicate()) return;
+    await Bun.sleep(25);
+  }
+  throw new Error('Timed out waiting for the isolated extraction worker');
+}
+
+async function waitForWorker(db: Database): Promise<void> {
+  const locks = db.query('SELECT 1 FROM extraction_locks LIMIT 1');
+  await waitFor(() => !locks.get());
+}
+
 function isolationEnv(root: string, bin: string): NodeJS.ProcessEnv {
+  const config = join(root, '.agents', 'Recall');
+  mkdirSync(config, { recursive: true });
+  writeFileSync(join(config, 'config.json'), JSON.stringify({
+    extraction: { automatic: { primary: { argv: [process.execPath, join(bin, 'extract.ts')], model: 'fixture' }, fallback: [] } },
+  }));
+  writeFileSync(join(bin, 'extract.ts'), 'process.exit(1);');
   return {
     ...process.env,
+    JEV_RECALL_KEY: '',
+    OLLAMA_URL: 'http://127.0.0.1:0',
     HOME: root,
     PATH: `${bin}:${process.env.PATH ?? ''}`,
     RECALL_DB_PATH: join(root, 'recall.db'),
@@ -160,6 +181,38 @@ describe('Empryo session log payloads', () => {
     expect(empryoHookPayloads(sessionLog(cwd))[0]).toMatchObject({ cwd, project: 'AmbientMusic' });
   });
 
+  test('rejects one-way worktree metadata, relative paths and inherited Git directories', () => {
+    const root = tempRoot('recall-empryo-ownership-');
+    const victim = join(root, 'VictimProject');
+    const other = join(root, 'other');
+    const cwd = join(root, 'untrusted');
+    const fake = join(cwd, 'fake');
+    mkdirSync(fake, { recursive: true });
+    expect(spawnSync('git', ['init', victim]).status).toBe(0);
+    expect(spawnSync('git', ['-C', victim, 'worktree', 'add', '--orphan', '-b', 'review', other]).status).toBe(0);
+    const log = sessionLog(cwd);
+    writeFileSync(join(cwd, '.git'), 'gitdir: ./fake\n');
+    writeFileSync(join(fake, 'HEAD'), 'ref: refs/heads/main\n');
+    writeFileSync(join(fake, 'commondir'), join(victim, '.git') + '\n');
+    const project = (dir: string) => empryoHookPayloads(log, { cwd: dir })[0].project;
+    expect(project(cwd)).toBe('untrusted');
+    expect(project(relative(process.cwd(), other))).toBe('other');
+    const link = readFileSync(join(other, '.git'), 'utf8');
+    writeFileSync(join(cwd, '.git'), link);
+    expect(project(cwd)).toBe('untrusted');
+    const odd = join(root, 'wrong', '.git\nactual');
+    expect(spawnSync('git', ['init', odd]).status).toBe(0);
+    expect(project(odd)).toBe(basename(odd));
+    const previous = process.env.GIT_DIR;
+    try {
+      process.env.GIT_DIR = link.slice('gitdir: '.length).trim();
+      expect(project(root)).toBe(basename(root));
+    } finally {
+      if (previous === undefined) delete process.env.GIT_DIR;
+      else process.env.GIT_DIR = previous;
+    }
+  });
+
   test('an unknown log version captures nothing', () => {
     const project = join(tempRoot('recall-empryo-version-'), 'Recall');
     expect(empryoHookPayloads(sessionLog(project, 'mvf812-v2', 2))).toEqual([]);
@@ -212,11 +265,10 @@ describe('Empryo through the Claude Stop hook', () => {
     }
   }, 15_000);
 
-  test('redacted desktop turn preserves roles and feeds decisions to the automatic extractor', async () => {
+  test('two close Stops preserve roles and run one extractor with scrubbed desktop turns', async () => {
     const root = tempRoot('recall-empryo-desktop-');
     const bin = recallShim(root);
     const env = isolationEnv(root, bin);
-    env.JEV_RECALL_KEY = '';
     const cwd = join(root, 'AmbientMusic');
     const id = 'desktop-review';
     const path = join(cwd, '.empryo', 'sessions', id, 'session.jsonl');
@@ -229,12 +281,18 @@ describe('Empryo through the Claude Stop hook', () => {
     const turn = { tabId: 'tab:review', turnId: 'turn-1' };
     writeJsonl(path, [
       { k: 'meta', v: 1, id, cwd, host: 'desktop', startedAt: 1, seq: 1, ts: 1 },
-      { k: 'user', ...turn, ui: { id: 'u', role: 'user', content: prompt, timestamp: 2 }, core: [], seq: 2, ts: 2 },
-      { k: 'assistant', ...turn, status: 'complete', ui: { id: 'a', role: 'assistant', content: answer,
+      { k: 'user', ...turn, ui: { id: 'u', role: 'user', content: prompt + '\nAPI_KEY=fakeInput11111', timestamp: 2 }, core: [], seq: 2, ts: 2 },
+      { k: 'assistant', ...turn, status: 'complete', ui: { id: 'a', role: 'assistant', content: answer + '\nDATABASE_PASSWORD=fakeAnswer22222',
         timestamp: 3, segments: [], toolCalls: [], finalResponseCalled: true }, core: [], seq: 3, ts: 3 },
     ]);
-    writeFileSync(join(bin, 'claude'),
-      '#!/usr/bin/env bun\nconst input = await Bun.stdin.text();\n' +
+    const calls = join(root, 'calls');
+    const release = join(root, 'release');
+    writeFileSync(join(bin, 'extract.ts'),
+      'import { appendFileSync, existsSync } from "fs";\n' +
+      'const input = await Bun.stdin.text();\n' +
+      'appendFileSync(process.env.HOME + "/calls", process.ppid + "\\n");\n' +
+      'if (/fakeInput11111|fakeAnswer22222/.test(input)) process.exit(1);\n' +
+      'for (let i = 0; i < 250 && !existsSync(process.env.HOME + "/release"); i++) await Bun.sleep(20);\n' +
       'if (!input.includes("Audit the review log") || !input.includes("Shipped: Decision log written")) process.exit(1);\n' +
       'console.log(' + JSON.stringify([
         '## ONE SENTENCE SUMMARY', 'The review log records verified changes separately from entries that lack supporting evidence.',
@@ -243,28 +301,41 @@ describe('Empryo through the Claude Stop hook', () => {
       ].join('\n')) + ');', { mode: 0o755 });
     expect(spawnSync('bun', [CLI, 'init'], { env }).status).toBe(0);
     const input = JSON.stringify({ hook_event_name: 'Stop', session_id: id, transcript_path: path, cwd });
-    expect(spawnSync('bun', [join(HOOKS, 'RecallExtract.ts')], { input, env }).status).toBe(0);
+    const stop = () => spawnSync('bun', [join(HOOKS, 'RecallExtract.ts')], { input, env });
+    expect(stop().status).toBe(0);
     const db = new Database(join(root, 'recall.db'), { readonly: true });
     try {
+      await waitFor(() => existsSync(calls));
+      const worker = Number(readFileSync(calls, 'utf8').trim());
+      const lock = db.query('SELECT pid FROM extraction_locks WHERE conversation_path = ?');
+      expect(lock.get(path)).toEqual({ pid: worker });
+      expect(stop().status).toBe(0);
+      expect(lock.get(path)).toEqual({ pid: worker });
+      writeFileSync(release, '');
+      await waitForWorker(db);
+      expect(readFileSync(calls, 'utf8')).toBe(worker + '\n');
       expect(db.query('SELECT role, content FROM published_messages ORDER BY id').all()).toEqual([
-        { role: 'user', content: prompt }, { role: 'assistant', content: answer.trim() },
+        { role: 'user', content: prompt + '\nAPI_KEY=[REDACTED:generic-assignment]' },
+        { role: 'assistant', content: answer + '\nDATABASE_PASSWORD=[REDACTED:generic-assignment]' },
       ]);
       expect(db.query('SELECT fabric_extract FROM loa_entries WHERE tags = ?').get('automatic-capture,empryo')).toMatchObject({
         fabric_extract: expect.stringContaining('Final response covered: Shipped: Decision log written'),
       });
       const decision = db.query('SELECT decision FROM decisions WHERE session_id = ?');
-      for (let i = 0; i < 100 && !decision.get(id); i++) await Bun.sleep(50);
+      expect(db.query('SELECT count(*) AS n FROM breadcrumbs').get()).toEqual({ n: 1 });
       expect(decision.all(id)).toEqual([{ decision: expect.stringContaining('outside the worktree') }]);
       const [end] = empryoHookPayloads(path, { hookEvent: 'SessionEnd' });
       expect(spawnSync('bun', [CLI, 'capture'], { env, input: JSON.stringify(end) }).status).toBe(0);
       expect(db.query('SELECT count(*) AS n FROM published_messages').get()).toEqual({ n: 2 });
       expect(db.query('SELECT count(*) AS n FROM loa_entries').get()).toEqual({ n: 1 });
     } finally {
+      writeFileSync(release, '');
+      await waitForWorker(db);
       db.close();
     }
   }, 15_000);
 
-  test('a hooks tree without src stores each recent tab turn and no unrelated Claude transcript', () => {
+  test('a hooks tree without src stores each recent tab turn and no unrelated Claude transcript', async () => {
     const root = tempRoot('recall-empryo-stop-');
     // Installed hooks are a copy with no src/ beside them; run that shape.
     const hooks = join(root, 'installed', 'hooks');
@@ -295,6 +366,7 @@ describe('Empryo through the Claude Stop hook', () => {
 
     const db = new Database(join(root, 'recall.db'), { readonly: true });
     try {
+      await waitForWorker(db);
       const loa = db.query<{ tags: string }, []>('SELECT tags FROM loa_entries').all();
       expect(loa).toEqual([{ tags: 'automatic-capture,empryo' }]);
     } finally {
