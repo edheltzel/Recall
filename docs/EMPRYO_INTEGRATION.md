@@ -90,7 +90,7 @@ What is left out:
 
 Recall stores the visible prompt and final answer as separate messages. A linked Git worktree keeps its own working directory but uses the main checkout's folder name as its project. For a bare repository, it uses the repository name without a trailing `.git`. When a turn or complete session is replayed after an upgrade, Recall retires an exact match for the old combined message. Unmatched history stays searchable.
 
-After capture, the shared Stop worker sends completed visible turns from the session log (subject to the SessionEnd size limit) to the configured Automatic-capture Extractor. The usual minimum length, growth, retry and quality checks apply. Decisions, learnings and breadcrumbs go to SQLite, not Claude's Markdown archive. If extraction fails, the basic summary remains available.
+After capture, the shared Stop worker redacts recognized credentials in completed visible turns before sending them to the configured Automatic-capture Extractor. The SessionEnd size limit applies. Redaction is pattern-based, so do not paste secrets into a session. The usual minimum length, growth, retry and quality checks apply. Decisions, learnings and breadcrumbs go to SQLite, not Claude's Markdown archive. If extraction fails, the basic summary remains available.
 
 Summary rows are tagged `automatic-capture,empryo`. The Claude Stop hook never falls back to a Claude transcript for an Empryo session, so an Empryo turn cannot trigger extraction of an unrelated Claude session in the same directory.
 

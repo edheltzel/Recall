@@ -609,7 +609,7 @@ async function extractAndAppend(conversationPath: string, cwd: string, sessionHi
     // Extract messages from conversation
     const empryo = isEmpryoTranscript(conversationPath);
     const payload = empryo ? empryoHookPayloads(conversationPath, { cwd, sessionId: sessionHint, hookEvent: 'SessionEnd' })[0] : undefined;
-    const messages = empryo ? payload?.text ?? '' : extractMessages(conversationPath);
+    const messages = empryo ? scrub(payload?.text ?? '').text : extractMessages(conversationPath);
 
     if (shouldSkipExtraction(messages.length)) {
       console.error('[FabricExtract] Conversation too short, skipping extraction');
