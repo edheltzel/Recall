@@ -42,7 +42,7 @@ import {
   markAsFailed as trackerMarkAsFailed,
 } from './lib/extraction-tracker';
 import { childAcquireLock, childReleaseLock } from './lib/extraction-lock';
-import { acquireSemaphore, releaseSemaphore } from './lib/extraction-semaphore';
+import { acquireSemaphore, handoffSemaphore } from './lib/extraction-semaphore';
 import { migrateTrackerJson } from './lib/extraction-migration';
 import { getDbPath } from './lib/sqlite-writers';
 import type { DualWriteResult } from './lib/extraction-parsers';
@@ -288,21 +288,11 @@ function markAsFailed(convPath: string, error?: string): void {
   releaseChildLockSafe(convPath);
 }
 
-/**
- * Release the per-conversation lock + semaphore slot.
- *
- * The semaphore row (extraction_locks PK on conversation_path) doubles as
- * the per-conv lock, so releasing the semaphore is sufficient regardless of
- * whether the parent or the child inserted the row. We also call the
- * pid-checked childReleaseLock as a defense — no-op if PIDs don't match,
- * useful when --reextract* acquired the row under the current PID.
- */
 function releaseChildLockSafe(convPath: string): void {
   try {
     const dbPath = getDbPath();
     if (!existsSync(dbPath)) return;
     childReleaseLock(dbPath, convPath, process.pid);
-    releaseSemaphore(dbPath, convPath);
   } catch {}
 }
 
@@ -606,7 +596,7 @@ function logDualWrite(result: DualWriteResult): void {
  * Run extraction and update all memory files.
  * Extractor order comes from resolved automatic config (default claude-cli, then ollama).
  */
-async function extractAndAppend(conversationPath: string, cwd: string): Promise<void> {
+async function extractAndAppend(conversationPath: string, cwd: string, sessionHint?: string): Promise<void> {
   try {
     // Deduplication check - skip if same conversation already extracted
     const convHash = getConversationHash(conversationPath);
@@ -617,7 +607,9 @@ async function extractAndAppend(conversationPath: string, cwd: string): Promise<
     }
 
     // Extract messages from conversation
-    const messages = extractMessages(conversationPath);
+    const empryo = isEmpryoTranscript(conversationPath);
+    const payload = empryo ? empryoHookPayloads(conversationPath, { cwd, sessionId: sessionHint, hookEvent: 'SessionEnd' })[0] : undefined;
+    const messages = empryo ? scrub(payload?.text ?? '').text : extractMessages(conversationPath);
 
     if (shouldSkipExtraction(messages.length)) {
       console.error('[FabricExtract] Conversation too short, skipping extraction');
@@ -629,10 +621,8 @@ async function extractAndAppend(conversationPath: string, cwd: string): Promise<
     // core can build the SQLite dual-write context.
     const timestamp = new Date().toISOString().split('T')[0];
     const dirName = cwd.split('/').pop() || 'unknown';
-    const loaName = getLoaSessionName();
-    // Use LoA session name if available, otherwise fall back to directory name
-    const sessionLabel = loaName || dirName;
-    const sessionId = conversationPath.split('/').pop()?.replace('.jsonl', '') || 'unknown';
+    const sessionLabel = (empryo ? payload?.project : getLoaSessionName()) || dirName;
+    const sessionId = payload?.session_id || conversationPath.split('/').pop()?.replace('.jsonl', '') || 'unknown';
 
     // Shared extract-core: extract → quality-gate → scrub → dual-write (SQLite only).
     // The scrub guard redacts secrets / strips invisible unicode from every
@@ -641,7 +631,7 @@ async function extractAndAppend(conversationPath: string, cwd: string): Promise<
     const core = await runExtractCore(
       getDbPath(),
       messages,
-      { sessionId, sessionLabel, project: sessionLabel, timestamp, conversationPath },
+      { sessionId, sessionLabel, project: sessionLabel, timestamp, conversationPath, terminalCaptured: empryo },
       {
         extract: runExtractionCascade,
         deriveMeta: (text) => ({
@@ -670,6 +660,13 @@ async function extractAndAppend(conversationPath: string, cwd: string): Promise<
       logExtract(`FAILURE: SQLite write failed: ${failures}`);
     } else {
       logExtract("QUALITY GATE PASSED: extraction contains required sections");
+    }
+
+    if (empryo) {
+      logDualWrite(core.dualWrite!);
+      if (persistenceFailed) markAsFailed(convHash, 'SQLite write failed');
+      else markAsExtracted(convHash);
+      return;
     }
 
     // Scrub the extracted text BEFORE it reaches any on-disk archive writer
@@ -987,10 +984,12 @@ if (process.argv.includes('--reextract-md')) {
   const cwd = process.argv[idx + 2];
   if (convPath && cwd) {
     logExtract(`BACKGROUND: Starting extraction for ${convPath}`);
-    // Parent (main()) already acquired the semaphore slot keyed on convPath.
-    // The semaphore row IS the per-conv lock (extraction_locks PK is
-    // conversation_path), so no additional child-side acquire is needed.
-    extractAndAppend(convPath, cwd).then(() => {
+    if (process.env.RECALL_LOCK_PARENT_PID) {
+      const parent = Number(process.env.RECALL_LOCK_PARENT_PID);
+      const owner = parent === process.ppid ? parent : process.pid;
+      if (!handoffSemaphore(getDbPath(), convPath, owner, process.pid)) process.exit(0);
+    }
+    extractAndAppend(convPath, cwd, process.env.RECALL_EMPRYO_SESSION_ID).then(() => {
       logExtract(`BACKGROUND: Extraction complete`);
       process.exit(0);
     }).catch((err) => {
@@ -1043,40 +1042,34 @@ async function main() {
     // Empryo, dedup and no-conversation exits below.
     maybeRefreshLearnedTail();
 
-    // Empryo runs these Claude hooks with its own session log. Capture it as
-    // `empryo` and stop: the Claude JSONL fallback below would extract an
-    // unrelated Claude session for this cwd.
-    if (isEmpryoTranscript(hookInput.transcript_path)) {
-      const payloads = empryoHookPayloads(hookInput.transcript_path!, {
-        sessionId: hookInput.session_id,
-        cwd,
-        hookEvent: hookInput.hook_event_name ?? hookInput.hookEventName,
-      });
+    const suppliedPath = hookInput.transcript_path;
+    const empryo = isEmpryoTranscript(suppliedPath);
+    const hints = { sessionId: hookInput.session_id, cwd, hookEvent: hookInput.hook_event_name ?? hookInput.hookEventName };
+    if (empryo) {
+      const payloads = empryoHookPayloads(suppliedPath!, hints);
+      if (!payloads.length) process.exit(0);
+      let captured = false;
       for (const payload of payloads) {
-        if (!runRecallCapture(payload)) logExtract(`CAPTURE_FAILED: ${hookInput.transcript_path}`);
+        if (runRecallCapture(payload)) captured = true;
+        else logExtract(`CAPTURE_FAILED: ${suppliedPath}`);
       }
-      process.exit(0);
+      if (!captured) process.exit(0);
+    } else {
+      // Ambient door. Independent of LoA extraction dedup below: a session the
+      // extractor skips still needs its latest turn stored through recall capture.
+      try {
+        const supplied = hookInput.transcript_path;
+        const capturePath = supplied && existsSync(supplied) ? supplied : findCurrentConversation(cwd);
+        if (capturePath) {
+          const payload = claudeHookPayload(capturePath, hints);
+          if (payload && !runRecallCapture(payload)) logExtract(`CAPTURE_FAILED: ${capturePath}`);
+        }
+      } catch (error) {
+        logExtract(`CAPTURE_FAILED: ${error}`);
+      }
     }
 
-    // Ambient door. Independent of LoA extraction dedup below: a session the
-    // extractor skips still needs its latest turn stored through recall capture.
-    try {
-      const supplied = hookInput.transcript_path;
-      const capturePath = supplied && existsSync(supplied) ? supplied : findCurrentConversation(cwd);
-      if (capturePath) {
-        const payload = claudeHookPayload(capturePath, {
-          sessionId: hookInput.session_id,
-          cwd,
-          hookEvent: hookInput.hook_event_name ?? hookInput.hookEventName,
-        });
-        if (payload && !runRecallCapture(payload)) logExtract(`CAPTURE_FAILED: ${capturePath}`);
-      }
-    } catch (error) {
-      logExtract(`CAPTURE_FAILED: ${error}`);
-    }
-
-    // Find conversation file
-    const conversationPath = findCurrentConversation(cwd);
+    const conversationPath = empryo ? suppliedPath : findCurrentConversation(cwd);
     if (!conversationPath) {
       logExtract(`NO_CONVERSATION: ${cwd}`);
       process.exit(0);
@@ -1123,6 +1116,8 @@ async function main() {
       }
     }
 
+    if (empryo && !parentHoldsSlot) process.exit(0);
+
     // Spawn self in background with --extract flag.
     // This way: session exits immediately AND all memory files get updated.
     // Resolve bun dynamically — don't assume ~/.bun/bin (could be Homebrew, nix, etc.)
@@ -1143,8 +1138,14 @@ async function main() {
       child = spawn(bunPath, ['run', import.meta.path, '--extract', conversationPath, cwd], {
         detached: true,
         stdio: 'ignore',
-        env: { ...process.env, CLAUDECODE: '' },
+        env: {
+          ...process.env, CLAUDECODE: '',
+          RECALL_EMPRYO_SESSION_ID: empryo ? hints.sessionId : undefined,
+          RECALL_LOCK_PARENT_PID: parentHoldsSlot ? String(process.pid) : undefined,
+        },
       });
+      if (!child.pid) throw new Error('No extraction worker PID');
+      if (parentHoldsSlot) handoffSemaphore(parentDbPath, conversationPath, process.pid, child.pid);
       child.unref();
     } catch (spawnErr: any) {
       // Spawn failed AFTER we acquired the slot — release so capacity isn't

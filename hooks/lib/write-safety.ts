@@ -81,7 +81,7 @@ const SECRET_PATTERNS: SecretPattern[] = [
   {
     kind: 'generic-assignment',
     regex: new RegExp(
-      String.raw`(\b(?:api[_-]?key|apikey|secret(?:[_-]?key)?|access[_-]?token|auth[_-]?token|client[_-]?secret|password|passwd)\s*[:=]\s*['"]?)` +
+      String.raw`((?:\b|_)(?:api[_-]?key|apikey|secret(?:[_-]?key)?|access[_-]?token|auth[_-]?token|client[_-]?secret|password|passwd)\s*[:=]\s*['"]?)` +
         tempered('[A-Za-z0-9_./+=-]', 8) +
         String.raw`['"]?`,
       'gi',

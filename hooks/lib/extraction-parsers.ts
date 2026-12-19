@@ -33,6 +33,7 @@ export interface DualWriteContext {
   summary: string;
   extracted: string;
   messageCount?: number | null;
+  terminalCaptured?: boolean;
 }
 
 export interface DualWriteResult {
@@ -307,6 +308,8 @@ export async function dualWriteToSqlite(
   } catch (e: any) {
     result.failures.errors = e?.message || String(e);
   }
+
+  if (ctx.terminalCaptured) return result;
 
   try {
     const loaId = writeLoaEntryFromExtraction(

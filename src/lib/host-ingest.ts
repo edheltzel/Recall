@@ -2,7 +2,7 @@ import { Database } from 'bun:sqlite';
 import { createHash } from 'crypto';
 import { closeSync, mkdtempSync, openSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { basename, join } from 'path';
 import { getDb } from '../db/connection.js';
 import { chunked, SQLITE_SAFE_CHUNK_SIZE } from './chunk.js';
 import { detectProject } from './project.js';
@@ -36,6 +36,7 @@ export interface HostTranscript {
   source: string;
   sessionId: string;
   messages: HostTranscriptMessage[];
+  legacyUserTexts?: string[];
   cwd?: string;
   project?: string;
   transcriptRef?: string;
@@ -125,6 +126,7 @@ interface PreparedTranscript {
 }
 
 interface PreparedInputStage {
+  legacyUserTexts: Set<string>;
   directory: string;
   path: string;
   db: Database;
@@ -320,6 +322,7 @@ function stagePreparedInputs(
   const path = join(directory, 'prepared.sqlite');
   closeSync(openSync(path, 'wx', 0o600));
   const stageDb = new Database(path);
+  const legacyUserTexts = new Set<string>();
   let count = 0;
   try {
     stageDb.exec(`
@@ -403,6 +406,9 @@ function stagePreparedInputs(
         throw new Error('Expected checkpoint must own every host transcript batch input');
       }
       const prepared = prepareTranscript(input, deadline);
+      if (input.source === 'empryo' && prepared.messages.length === input.messages.length) {
+        for (const text of input.legacyUserTexts ?? []) legacyUserTexts.add(scrub(text).text);
+      }
       stageDb.transaction(() => {
         insertInput.run(
           count,
@@ -438,7 +444,7 @@ function stagePreparedInputs(
     }
     if (count === 0) throw new Error('Host transcript batch must not be empty');
     assertHostDeadline(deadline);
-    return { directory, path, db: stageDb };
+    return { directory, path, db: stageDb, legacyUserTexts };
   } catch (error) {
     stageDb.close();
     rmSync(path, { force: true });
@@ -655,7 +661,9 @@ function prepareBatchGeneration(
           (last.reconcile_complete === null || Boolean(last.reconcile_complete))
           ? null
           : row.source_position;
-        const nextVisible = row.message_id !== null && row.content !== null &&
+        const replaced = row.role === 'user' && row.content !== null &&
+          row.message_key.startsWith('content:') && stage.legacyUserTexts.has(row.content);
+        const nextVisible = !replaced && row.message_id !== null && row.content !== null &&
           (!usesSourcePosition(first.source) || sourcePosition !== null);
         const oldVisible = row.message_id !== null && row.content !== null &&
           (!usesSourcePosition(first.source) || row.source_position !== null);
@@ -663,15 +671,15 @@ function prepareBatchGeneration(
           (nextVisible && !Boolean(row.generation_backed)) ||
           nextVisible !== oldVisible;
         const embeddingChanged = row.message_id !== null && nextVisible !== oldVisible;
-        if (sourcePosition !== row.source_position) reconciled++;
+        if (replaced || sourcePosition !== row.source_position) reconciled++;
         insertExisting.run(
           first.source,
           first.session_id,
           row.message_key,
           row.message_id,
           row.timestamp,
-          row.role,
-          row.content,
+          replaced ? null : row.role,
+          replaced ? null : row.content,
           row.project,
           sourcePosition,
           searchChanged ? 1 : 0,
@@ -812,7 +820,8 @@ function prepareBatchTerminal(
       MIN(CASE WHEN content IS NOT NULL THEN message_id END) AS range_start,
       MAX(CASE WHEN content IS NOT NULL THEN message_id END) AS range_end
     FROM generation_messages
-    WHERE source NOT IN ('grok', 'omp') OR source_position IS NOT NULL
+    WHERE (source NOT IN ('grok', 'omp') OR source_position IS NOT NULL)
+      AND NOT (source = 'empryo' AND role IS NULL AND message_id IS NOT NULL AND message_key LIKE 'content:%')
   `).get() as {
     total: number;
     active: number;
@@ -1116,7 +1125,9 @@ function upsertSessionRecord(
     VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT(session_id) DO UPDATE SET
       ended_at = COALESCE(excluded.ended_at, sessions.ended_at),
-      project = COALESCE(sessions.project, excluded.project),
+      project = CASE WHEN sessions.source = 'empryo' AND excluded.source = 'empryo'
+        AND sessions.cwd = excluded.cwd AND sessions.project = ? AND excluded.project IS NOT NULL
+        THEN excluded.project ELSE COALESCE(sessions.project, excluded.project) END,
       cwd = COALESCE(sessions.cwd, excluded.cwd),
       source = excluded.source
   `).run(
@@ -1125,7 +1136,8 @@ function upsertSessionRecord(
     endedAt,
     prepared.project ?? null,
     prepared.cwd ?? null,
-    input.source
+    input.source,
+    prepared.cwd ? basename(prepared.cwd) : null
   );
 }
 

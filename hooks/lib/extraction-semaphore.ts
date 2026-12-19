@@ -2,6 +2,7 @@
 // All functions take dbPath as first parameter for testability.
 
 import { Database } from 'bun:sqlite';
+import { childReleaseLock } from './extraction-lock';
 import { isPidAlive } from './pid-utils';
 
 const DEFAULT_MAX_CONCURRENT = 3;
@@ -147,11 +148,23 @@ export function acquireSemaphore(
   }
 }
 
+export function handoffSemaphore(dbPath: string, convPath: string, parent: number, worker: number): boolean {
+  const db = openDb(dbPath);
+  try {
+    return db.prepare(
+      'UPDATE extraction_locks SET pid = ? WHERE conversation_path = ? AND pid IN (?, ?)'
+    ).run(worker, convPath, parent, worker).changes === 1;
+  } finally {
+    db.close();
+  }
+}
+
 /**
  * Release the semaphore lock for the given conversation path.
  * Safe to call even if the lock doesn't exist.
  */
-export function releaseSemaphore(dbPath: string, convPath: string): void {
+export function releaseSemaphore(dbPath: string, convPath: string, pid?: number): void {
+  if (pid !== undefined) return childReleaseLock(dbPath, convPath, pid);
   const db = openDb(dbPath);
   try {
     db.prepare('DELETE FROM extraction_locks WHERE conversation_path = ?').run(convPath);
