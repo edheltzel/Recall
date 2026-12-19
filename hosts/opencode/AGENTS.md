@@ -53,6 +53,9 @@ Installed as per-file symlinks into `$OPENCODE_CONFIG_DIR/plugins/` (and
 ## Verification
 
 - `bun test tests/opencode-integration.test.ts` — unit + installer coverage
+
+Run both end-to-end checks manually. The macOS primary job no longer runs them.
+
 - `bun run test:e2e:opencode` — pipeline (export → drop → extract → search)
 - `bun run test:e2e:opencode:runtime` — live server (discovery, idle frequency,
   multi-turn completeness)
