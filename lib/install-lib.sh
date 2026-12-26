@@ -3018,6 +3018,35 @@ for (const [path, filtered] of found) console.log(JSON.stringify({ path, filters
 '
 }
 
+# True when Pi's settings.json holds an entry that resolves to exactly this
+# package folder. `pi list` output is only a substring match, so a package
+# registered inside this folder would pass it.
+recall_pi_package_registered() {
+  local settings="$PI_CONFIG_DIR/settings.json"
+  [[ -f "$settings" ]] || return 1
+  SETTINGS_FILE="$settings" CURRENT_DIR="$RECALL_REPO_DIR" \
+    bun -e '
+import { readFileSync } from "node:fs";
+import { dirname, isAbsolute, join, resolve } from "node:path";
+import { homedir } from "node:os";
+import { fileURLToPath } from "node:url";
+const file = process.env.SETTINGS_FILE;
+let doc;
+try { doc = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")); } catch { process.exit(1); }
+const current = resolve(process.env.CURRENT_DIR);
+const hit = (doc?.packages ?? []).some((entry) => {
+  const source = (typeof entry === "string" ? entry : entry?.source ?? "").trim();
+  if (!source) return false;
+  let path;
+  if (source.startsWith("file://")) { try { path = fileURLToPath(source); } catch { return false; } }
+  else if (/^[a-z][a-z0-9+.-]*:/i.test(source)) return false;
+  else path = source.startsWith("~/") ? join(homedir(), source.slice(2)) : isAbsolute(source) ? source : resolve(dirname(file), source);
+  return resolve(path) === current;
+});
+process.exit(hit ? 0 : 1);
+'
+}
+
 # Pi packages can own extensions and skills, but not MCP servers. Register the
 # root Recall package for those two native resources; the adapter and mcp.json
 # remain deliberately separate steps in recall_install_pi_platform.
@@ -3037,6 +3066,11 @@ recall_install_pi_package() {
     return 1
   fi
 
+  if ! recall_pi_package_registered; then
+    log_error "Pi did not persist Recall's package registration at $RECALL_REPO_DIR; left every older Recall package in place"
+    return 1
+  fi
+
   local line stale filters
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
@@ -3044,7 +3078,8 @@ recall_install_pi_package() {
     filters="$(bun -e 'process.stdout.write(Object.keys(JSON.parse(process.argv[1]).filters).length ? "yes" : "")' "$line")"
     if [[ -n "$filters" ]]; then
       log_warn "Left the older Recall Pi package in place because it carries your resource filters: $stale (run pi remove on it once you have moved the filters to the new entry)"
-    elif PI_CODING_AGENT_DIR="$PI_CONFIG_DIR" pi remove "$stale" --no-approve >/dev/null 2>&1; then
+    elif PI_CODING_AGENT_DIR="$PI_CONFIG_DIR" pi remove "$stale" --no-approve >/dev/null 2>&1 \
+      && ! recall_other_pi_recall_packages | grep -Fq "\"path\":$(bun -e 'process.stdout.write(JSON.stringify(process.argv[1]))' "$stale")"; then
       log_info "Removed superseded Recall Pi package: $stale"
     else
       log_warn "Could not remove superseded Recall Pi package: $stale"

@@ -169,6 +169,20 @@ describe('recall_install_pi_package keeps one Recall package registered', () => 
     expect(readFileSync(log, 'utf-8')).toContain(`pi remove ${old} --no-approve`);
   });
 
+  test('keeps older packages when the new registration is not in settings.json', () => {
+    const store = join(root, 'home', '.gap', 'store', 'recall');
+    recallPackage(join(store, 'aaaa111'));
+    const current = recallPackage(join(store, 'bbbb222'));
+    writeFileSync(join(piDir, 'settings.json'), JSON.stringify({ packages: ['../../.gap/store/recall/aaaa111'] }));
+    writeFileSync(join(bin, 'pi'), FAKE_PI.replace('install)', 'install) echo "pi $*" >> "$FAKE_PI_LOG"; exit 0 ;;\n  noop)'));
+    chmodSync(join(bin, 'pi'), 0o755);
+
+    const result = install(current);
+
+    expect(result.status).not.toBe(0);
+    expect(readFileSync(log, 'utf-8')).not.toContain('pi remove');
+  });
+
   test('trims whitespace around a registered source', () => {
     const dev = recallPackage(join(root, 'dev', 'Recall'));
     const current = recallPackage(join(root, 'home', '.gap', 'store', 'recall', 'bbbb222'));
