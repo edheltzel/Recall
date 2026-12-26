@@ -435,7 +435,7 @@ function insertProperty(text: string, object: Node, key: string, value: unknown)
   return apply(text, anchor, anchor, insertion);
 }
 
-function merge(file: string, parentKey: string, entry: JsonObject, preserveKeys: string[]): void {
+function merge(file: string, parentKey: string, entry: JsonObject, preserveKeys: string[], dropKeys: string[] = []): void {
   let text = existsSync(file) ? readFileSync(file, 'utf8') : '{}';
   if (text.trim() === '') text = '{}';
   const root = parse(text);
@@ -458,6 +458,7 @@ function merge(file: string, parentKey: string, entry: JsonObject, preserveKeys:
   for (const key of preserveKeys) {
     if (Object.prototype.hasOwnProperty.call(previous, key)) merged[key] = previous[key];
   }
+  for (const key of dropKeys) delete merged[key];
 
   if (current) {
     const indent = lineIndent(text, current.value.start);
@@ -494,10 +495,10 @@ function remove(file: string, parentKey: string): void {
 
 if (process.argv[1]?.endsWith('jsonc-mcp.ts') || process.argv[1]?.endsWith('jsonc-mcp.js')) {
   try {
-    const [, , action, file, parentKey, entryJson, preserveCsv] = process.argv;
+    const [, , action, file, parentKey, entryJson, preserveCsv, dropCsv] = process.argv;
     if (action === 'merge') {
       const entry = JSON.parse(entryJson) as JsonObject;
-      merge(file, parentKey, entry, (preserveCsv ?? '').split(',').filter(Boolean));
+      merge(file, parentKey, entry, (preserveCsv ?? '').split(',').filter(Boolean), (dropCsv ?? '').split(',').filter(Boolean));
     } else if (action === 'remove') {
       remove(file, parentKey);
     } else {

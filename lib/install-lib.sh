@@ -2749,7 +2749,7 @@ Read and follow the canonical Recall guide at \`$CLAUDE_DIR/Recall_GUIDE.md\`. U
 
 # ── Shared MCP config writer ─────────────────────────────────────────────────
 #
-# _recall_jsonc_merge_mcp_entry FILE PARENT_KEY VALUE_JSON [PRESERVE_KEYS]
+# _recall_jsonc_merge_mcp_entry FILE PARENT_KEY VALUE_JSON [PRESERVE_KEYS] [DROP_KEYS]
 #
 # Single hardened JSONC merge used by every platform's MCP registration
 # (OpenCode's opencode.json under "mcp", Pi's mcp.json under "mcpServers").
@@ -2764,6 +2764,8 @@ Read and follow the canonical Recall guide at \`$CLAUDE_DIR/Recall_GUIDE.md\`. U
 #               its `environment` or `env` (if any) is deep-merged over the existing one
 #   PRESERVE_KEYS  optional comma-separated entry keys whose existing explicit
 #                  values win over VALUE_JSON defaults
+#   DROP_KEYS      optional comma-separated entry keys removed from the merged
+#                  entry (keys the host's own config format does not define)
 #
 # Hardening invariants (architect/RedTeam V-1, V-3, V-4):
 #   V-1  Unparseable input → exit non-zero BEFORE any write (file untouched).
@@ -2771,7 +2773,7 @@ Read and follow the canonical Recall guide at \`$CLAUDE_DIR/Recall_GUIDE.md\`. U
 #        names); every other key on the entry and every other env var survive.
 #   V-4  PARENT_KEY present but not a plain object → refuse, file unchanged.
 _recall_jsonc_merge_mcp_entry() {
-  bun run "$RECALL_REPO_DIR/lib/jsonc-mcp.ts" merge "$1" "$2" "$3" "${4:-}"
+  bun run "$RECALL_REPO_DIR/lib/jsonc-mcp.ts" merge "$1" "$2" "$3" "${4:-}" "${5:-}"
   return $?
 
 }
@@ -2968,11 +2970,54 @@ recall_remove_legacy_pi_resources() {
   rmdir "$PI_CONFIG_DIR/skills" 2>/dev/null || true
 }
 
+# Pi keeps one settings.json "packages" entry per path, and GAP installs each
+# Recall commit from its own ~/.gap/store/recall/<commit> folder, so every
+# update would add another entry that loads the same skills and extension.
+# Print the entries (as written) of every Recall package except the one being
+# installed. A store folder that GAP already pruned has no package.json left to
+# read, so a path shaped like a GAP store folder counts as Recall's too.
+recall_other_pi_recall_packages() {
+  local settings="$PI_CONFIG_DIR/settings.json"
+  [[ -f "$settings" ]] || return 0
+  SETTINGS_FILE="$settings" CURRENT_DIR="$RECALL_REPO_DIR" \
+    bun -e '
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, isAbsolute, join, resolve } from "node:path";
+import { homedir } from "node:os";
+const file = process.env.SETTINGS_FILE;
+let doc;
+try { doc = JSON.parse(readFileSync(file, "utf8")); } catch { process.exit(0); }
+if (!doc || !Array.isArray(doc.packages)) process.exit(0);
+const real = (p) => { try { return realpathSync(p); } catch { return resolve(p); } };
+const current = real(process.env.CURRENT_DIR);
+const name = JSON.parse(readFileSync(join(process.env.CURRENT_DIR, "package.json"), "utf8")).name;
+for (const entry of doc.packages) {
+  const source = typeof entry === "string" ? entry : entry && typeof entry.source === "string" ? entry.source : "";
+  if (!source || /^[a-z][a-z0-9+.-]*:/i.test(source)) continue;
+  const path = source.startsWith("~/") ? join(homedir(), source.slice(2)) : isAbsolute(source) ? source : resolve(dirname(file), source);
+  if (real(path) === current) continue;
+  let owned = false;
+  try { owned = JSON.parse(readFileSync(join(path, "package.json"), "utf8")).name === name; } catch {}
+  if (!owned && !existsSync(path) && /\/\.gap\/store\/recall\/[0-9a-f]{7,40}$/.test(resolve(path))) owned = true;
+  if (owned) console.log(source);
+}
+'
+}
+
 # Pi packages can own extensions and skills, but not MCP servers. Register the
 # root Recall package for those two native resources; the adapter and mcp.json
 # remain deliberately separate steps in recall_install_pi_platform.
 recall_install_pi_package() {
   log_info "Installing Recall's native Pi extension + skill package..."
+  local stale
+  while IFS= read -r stale; do
+    [[ -n "$stale" ]] || continue
+    if PI_CODING_AGENT_DIR="$PI_CONFIG_DIR" pi remove "$stale" --no-approve >/dev/null 2>&1; then
+      log_info "Removed superseded Recall Pi package: $stale"
+    else
+      log_warn "Could not remove superseded Recall Pi package: $stale"
+    fi
+  done < <(recall_other_pi_recall_packages)
   if ! PI_CODING_AGENT_DIR="$PI_CONFIG_DIR" pi install "$RECALL_REPO_DIR" --no-approve 2>/dev/null; then
     log_error "Pi rejected the Recall package at $RECALL_REPO_DIR"
     return 1
@@ -3002,11 +3047,12 @@ recall_configure_pi_mcp() {
   # into JS source). Always rewrite the env block so existing installs pick up
   # RECALL_DB_PATH even when the registration is already present.
   #
-  # Pi 1.0 mcp.json is native MCP config. pi-mcp-adapter 5.x ignores directTools
-  # there and maps exposure: "direct" to direct tools (recall-memory_<tool>).
-  # directTools stays for older adapter configs that read this file themselves.
-  # An explicit exposure wins. A saved directTools value with no exposure is
-  # translated so the opt-out still applies on Pi 1.0.
+  # Pi's mcp.json is native MCP config: command, args, env, url and exposure.
+  # pi-mcp-adapter maps exposure: "direct" to direct tools (recall-memory_<tool>)
+  # and warns at every start about adapter-format keys (lifecycle, directTools,
+  # environment) in this file, so none are written and earlier installs' copies
+  # are dropped. An explicit exposure wins. A saved directTools value with no
+  # exposure is translated first so the opt-out still applies.
   local entry_json
   if ! entry_json="$(MEM_MCP_PATH="$mem_mcp_path" DB_PATH_ABS="$db_path_abs" MCP_FILE="$config" JSONC_LIB="$_RECALL_JSONC_LIB" \
     bun -e '
@@ -3032,8 +3078,6 @@ const hasExposure = Object.prototype.hasOwnProperty.call(previous, "exposure");
 const entry = {
   command: process.env.MEM_MCP_PATH,
   args: [],
-  lifecycle: "lazy",
-  directTools: true,
   exposure: hasExposure ? previous.exposure : exposureFor(previous.directTools),
   env: { RECALL_DB_PATH: process.env.DB_PATH_ABS },
 };
@@ -3046,7 +3090,7 @@ process.stdout.write(JSON.stringify(entry));
     return 1
   fi
 
-  if _recall_jsonc_merge_mcp_entry "$config" "mcpServers" "$entry_json" "directTools,exposure,toolExposure"; then
+  if _recall_jsonc_merge_mcp_entry "$config" "mcpServers" "$entry_json" "exposure,toolExposure" "lifecycle,directTools,environment"; then
     log_success "Registered recall-memory in Pi mcp.json"
   else
     log_error "Failed to register recall-memory in Pi mcp.json (existing config is invalid or unsupported — left unchanged)"
