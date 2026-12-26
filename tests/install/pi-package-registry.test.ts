@@ -37,7 +37,7 @@ case "$1" in
       const fs = require("fs"), path = require("path");
       const file = process.argv[1];
       const doc = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
-      for (const p of doc.packages ?? []) console.log(typeof p === "string" && !p.includes(":") ? path.resolve(path.dirname(file), p) : JSON.stringify(p));
+      for (const entry of doc.packages ?? []) { const p = typeof entry === "string" ? entry : entry.source; console.log(!p.includes(":") ? path.resolve(path.dirname(file), p) : p); }
     ' "$settings"
     ;;
 esac
