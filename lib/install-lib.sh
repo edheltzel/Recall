@@ -2981,7 +2981,7 @@ recall_other_pi_recall_packages() {
   [[ -f "$settings" ]] || return 0
   SETTINGS_FILE="$settings" CURRENT_DIR="$RECALL_REPO_DIR" \
     bun -e '
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -2989,21 +2989,17 @@ const file = process.env.SETTINGS_FILE;
 let doc;
 try { doc = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")); } catch { process.exit(0); }
 if (!doc || !Array.isArray(doc.packages)) process.exit(0);
-const real = (p) => { try { return realpathSync(p); } catch { return resolve(p); } };
-const current = real(process.env.CURRENT_DIR);
-const same = (a, b) => {
-  if (a === b) return true;
-  try { const x = statSync(a), y = statSync(b); return x.dev === y.dev && x.ino === y.ino; } catch { return false; }
-};
+const current = resolve(process.env.CURRENT_DIR);
 const name = JSON.parse(readFileSync(join(process.env.CURRENT_DIR, "package.json"), "utf8")).name;
 for (const entry of doc.packages) {
-  const source = typeof entry === "string" ? entry : entry && typeof entry.source === "string" ? entry.source : "";
+  const raw = typeof entry === "string" ? entry : entry && typeof entry.source === "string" ? entry.source : "";
+  const source = raw.trim();
   if (!source) continue;
   let path;
   if (source.startsWith("file://")) { try { path = fileURLToPath(source); } catch { continue; } }
   else if (/^[a-z][a-z0-9+.-]*:/i.test(source)) continue;
   else path = source.startsWith("~/") ? join(homedir(), source.slice(2)) : isAbsolute(source) ? source : resolve(dirname(file), source);
-  if (same(real(path), current)) continue;
+  if (resolve(path) === current) continue;
   let owned = false;
   try {
     const manifest = JSON.parse(readFileSync(join(path, "package.json"), "utf8"));
@@ -3014,40 +3010,6 @@ for (const entry of doc.packages) {
   const { source: _source, ...filters } = typeof entry === "string" ? {} : entry;
   console.log(JSON.stringify({ path: resolve(path), filters }));
 }
-'
-}
-
-# Carry a user's resource filters (for example "extensions": []) from a
-# superseded Recall package entry onto the entry of the package just installed.
-recall_carry_pi_package_filters() {
-  local settings="$PI_CONFIG_DIR/settings.json"
-  [[ -f "$settings" ]] || return 0
-  SETTINGS_FILE="$settings" CURRENT_DIR="$RECALL_REPO_DIR" FILTERS_JSON="$1" \
-    bun -e '
-import { readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, resolve } from "node:path";
-import { homedir } from "node:os";
-const file = process.env.SETTINGS_FILE;
-const doc = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
-const carried = {};
-for (const line of process.env.FILTERS_JSON.split("\n")) {
-  if (!line.trim()) continue;
-  for (const [key, value] of Object.entries(JSON.parse(line))) if (!(key in carried)) carried[key] = value;
-}
-const real = (p) => { try { return realpathSync(p); } catch { return resolve(p); } };
-const current = real(process.env.CURRENT_DIR);
-const same = (a, b) => {
-  if (a === b) return true;
-  try { const x = statSync(a), y = statSync(b); return x.dev === y.dev && x.ino === y.ino; } catch { return false; }
-};
-const at = (source) => real(source.startsWith("~/") ? join(homedir(), source.slice(2)) : isAbsolute(source) ? source : resolve(dirname(file), source));
-doc.packages = doc.packages.map((entry) => {
-  const source = typeof entry === "string" ? entry : entry && typeof entry.source === "string" ? entry.source : "";
-  if (!source || /^[a-z][a-z0-9+.-]*:/i.test(source) || !same(at(source), current)) return entry;
-  const own = typeof entry === "string" ? {} : entry;
-  return { ...carried, ...own, source };
-});
-writeFileSync(file, JSON.stringify(doc, null, 2) + "\n");
 '
 }
 
@@ -3070,21 +3032,19 @@ recall_install_pi_package() {
     return 1
   fi
 
-  local line stale filters carried=""
+  local line stale filters
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     stale="$(bun -e 'process.stdout.write(JSON.parse(process.argv[1]).path)' "$line")"
-    filters="$(bun -e 'const f = JSON.parse(process.argv[1]).filters; process.stdout.write(Object.keys(f).length ? JSON.stringify(f) : "")' "$line")"
-    [[ -z "$filters" ]] || carried+="$filters"$'\n'
-    if PI_CODING_AGENT_DIR="$PI_CONFIG_DIR" pi remove "$stale" --no-approve >/dev/null 2>&1; then
+    filters="$(bun -e 'process.stdout.write(Object.keys(JSON.parse(process.argv[1]).filters).length ? "yes" : "")' "$line")"
+    if [[ -n "$filters" ]]; then
+      log_warn "Left the older Recall Pi package in place because it carries your resource filters: $stale (run pi remove on it once you have moved the filters to the new entry)"
+    elif PI_CODING_AGENT_DIR="$PI_CONFIG_DIR" pi remove "$stale" --no-approve >/dev/null 2>&1; then
       log_info "Removed superseded Recall Pi package: $stale"
     else
       log_warn "Could not remove superseded Recall Pi package: $stale"
     fi
   done <<<"$superseded"
-  if [[ -n "${carried//[$' \t\n']/}" ]]; then
-    recall_carry_pi_package_filters "$carried" || log_warn "Could not carry your Recall Pi package filters to the new entry"
-  fi
 
   recall_remove_legacy_pi_resources
   log_success "Recall Pi package ready (extensions + skills)"

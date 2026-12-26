@@ -129,41 +129,30 @@ describe('recall_install_pi_package keeps one Recall package registered', () => 
     expect(calls).not.toMatch(/pi remove \.\./);
   });
 
-  test('carries a resource filter from the superseded entry to the new one', () => {
+  test('leaves a superseded entry that carries user resource filters in place', () => {
     const store = join(root, 'home', '.gap', 'store', 'recall');
     recallPackage(join(store, 'aaaa111'));
     const current = recallPackage(join(store, 'bbbb222'));
-    writeFileSync(join(piDir, 'settings.json'), JSON.stringify({
-      packages: [{ source: '../../.gap/store/recall/aaaa111', extensions: [], skills: ['skills/do-recall-recall'] }],
-    }, null, 2));
+    const filtered = { source: '../../.gap/store/recall/aaaa111', extensions: [], skills: ['skills/do-recall-recall'] };
+    writeFileSync(join(piDir, 'settings.json'), JSON.stringify({ packages: [filtered] }, null, 2));
 
-    expect(install(current).status).toBe(0);
+    const result = install(current);
 
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('carries your resource filters');
+    expect(readFileSync(log, 'utf-8')).not.toContain('pi remove');
     const settings = JSON.parse(readFileSync(join(piDir, 'settings.json'), 'utf-8'));
-    expect(settings.packages).toEqual([
-      { source: '../../.gap/store/recall/bbbb222', extensions: [], skills: ['skills/do-recall-recall'] },
-    ]);
+    expect(settings.packages).toEqual([filtered, '../../.gap/store/recall/bbbb222']);
   });
 
-  test('merges filters from every superseded entry and lets the current entry keep its own', () => {
-    const store = join(root, 'home', '.gap', 'store', 'recall');
-    recallPackage(join(store, 'aaaa111'));
-    recallPackage(join(store, 'cccc333'));
-    const current = recallPackage(join(store, 'bbbb222'));
-    writeFileSync(join(piDir, 'settings.json'), JSON.stringify({
-      packages: [
-        { source: '../../.gap/store/recall/aaaa111', skills: [] },
-        { source: '../../.gap/store/recall/cccc333', extensions: [], skills: ['x'] },
-        { source: '../../.gap/store/recall/bbbb222', extensions: ['hosts/pi/RecallExtract.ts'] },
-      ],
-    }, null, 2));
+  test('trims whitespace around a registered source', () => {
+    const dev = recallPackage(join(root, 'dev', 'Recall'));
+    const current = recallPackage(join(root, 'home', '.gap', 'store', 'recall', 'bbbb222'));
+    writeFileSync(join(piDir, 'settings.json'), JSON.stringify({ packages: [dev + '  '] }));
 
     expect(install(current).status).toBe(0);
 
-    const settings = JSON.parse(readFileSync(join(piDir, 'settings.json'), 'utf-8'));
-    expect(settings.packages).toEqual([
-      { skills: [], extensions: ['hosts/pi/RecallExtract.ts'], source: '../../.gap/store/recall/bbbb222' },
-    ]);
+    expect(readFileSync(log, 'utf-8')).toContain(`pi remove ${dev} --no-approve`);
   });
 
   test('recognises file:// sources and a UTF-8 BOM in settings.json', () => {
