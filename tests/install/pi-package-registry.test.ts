@@ -18,7 +18,7 @@ case "$1" in
       const doc = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")) : {};
       doc.packages = doc.packages ?? [];
       const rel = path.relative(path.dirname(file), target);
-      if (!doc.packages.includes(rel)) doc.packages.push(rel);
+      if (!doc.packages.some((p) => (typeof p === "string" ? p : p.source) === rel)) doc.packages.push(rel);
       fs.writeFileSync(file, JSON.stringify(doc, null, 2));
     ' "$settings" "$2"
     ;;
@@ -142,6 +142,27 @@ describe('recall_install_pi_package keeps one Recall package registered', () => 
     const settings = JSON.parse(readFileSync(join(piDir, 'settings.json'), 'utf-8'));
     expect(settings.packages).toEqual([
       { source: '../../.gap/store/recall/bbbb222', extensions: [], skills: ['skills/do-recall-recall'] },
+    ]);
+  });
+
+  test('merges filters from every superseded entry and lets the current entry keep its own', () => {
+    const store = join(root, 'home', '.gap', 'store', 'recall');
+    recallPackage(join(store, 'aaaa111'));
+    recallPackage(join(store, 'cccc333'));
+    const current = recallPackage(join(store, 'bbbb222'));
+    writeFileSync(join(piDir, 'settings.json'), JSON.stringify({
+      packages: [
+        { source: '../../.gap/store/recall/aaaa111', skills: [] },
+        { source: '../../.gap/store/recall/cccc333', extensions: [], skills: ['x'] },
+        { source: '../../.gap/store/recall/bbbb222', extensions: ['hosts/pi/RecallExtract.ts'] },
+      ],
+    }, null, 2));
+
+    expect(install(current).status).toBe(0);
+
+    const settings = JSON.parse(readFileSync(join(piDir, 'settings.json'), 'utf-8'));
+    expect(settings.packages).toEqual([
+      { skills: [], extensions: ['hosts/pi/RecallExtract.ts'], source: '../../.gap/store/recall/bbbb222' },
     ]);
   });
 
