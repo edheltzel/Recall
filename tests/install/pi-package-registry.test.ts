@@ -196,6 +196,12 @@ describe('recall_install_pi_package keeps one Recall package registered', () => 
       encoding: 'utf-8',
     });
     expect(uri.stdout.trim()).toBe(piDir);
+
+    const encoded = spawnSync('bash', ['-c', `unset PI_CONFIG_DIR; source "${REPO}/lib/install-lib.sh" >/dev/null 2>&1 && echo "$PI_CONFIG_DIR"`], {
+      env: { ...process.env, HOME: join(root, 'home'), PI_CODING_AGENT_DIR: 'file:///tmp/Application%20Support/pi', RECALL_REPO_DIR: current },
+      encoding: 'utf-8',
+    });
+    expect(encoded.stdout.trim()).toBe('/tmp/Application Support/pi');
   });
 
   test('does not claim success or remove anything when settings.json cannot be read afterwards', () => {

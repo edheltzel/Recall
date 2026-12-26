@@ -111,7 +111,12 @@ fi
 : "${PI_CONFIG_DIR:=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}}"
 case "$PI_CONFIG_DIR" in
   "~"|"~/"*) PI_CONFIG_DIR="$HOME${PI_CONFIG_DIR#\~}" ;;
-  file://*) PI_CONFIG_DIR="${PI_CONFIG_DIR#file://}" ;;
+  file://*)
+    if _decoded="$(bun -e 'process.stdout.write(require("node:url").fileURLToPath(process.argv[1]))' "$PI_CONFIG_DIR" 2>/dev/null)" && [[ -n "$_decoded" ]]; then
+      PI_CONFIG_DIR="$_decoded"
+    fi
+    unset _decoded
+    ;;
 esac
 : "${GROK_CONFIG_DIR:=${GROK_HOME:-$HOME/.grok}}"
 # The lifecycle installer owns only omp skills; native capture is managed
