@@ -145,6 +145,30 @@ describe('recall_install_pi_package keeps one Recall package registered', () => 
     expect(settings.packages).toEqual([filtered, '../../.gap/store/recall/bbbb222']);
   });
 
+  test('keeps both registrations when one of two entries for a path carries filters', () => {
+    const store = join(root, 'home', '.gap', 'store', 'recall');
+    recallPackage(join(store, 'aaaa111'));
+    const current = recallPackage(join(store, 'bbbb222'));
+    writeFileSync(join(piDir, 'settings.json'), JSON.stringify({
+      packages: ['../../.gap/store/recall/aaaa111', { source: '../../.gap/store/recall/aaaa111', extensions: [] }],
+    }));
+
+    expect(install(current).status).toBe(0);
+
+    expect(readFileSync(log, 'utf-8')).not.toContain('pi remove');
+  });
+
+  test('treats autoload: true as unfiltered and reads a package.json with a BOM', () => {
+    const old = recallPackage(join(root, 'dev', 'Recall'));
+    writeFileSync(join(old, 'package.json'), '\uFEFF' + readFileSync(join(old, 'package.json'), 'utf-8'));
+    const current = recallPackage(join(root, 'home', '.gap', 'store', 'recall', 'bbbb222'));
+    writeFileSync(join(piDir, 'settings.json'), JSON.stringify({ packages: [{ source: old, autoload: true }] }));
+
+    expect(install(current).status).toBe(0);
+
+    expect(readFileSync(log, 'utf-8')).toContain(`pi remove ${old} --no-approve`);
+  });
+
   test('trims whitespace around a registered source', () => {
     const dev = recallPackage(join(root, 'dev', 'Recall'));
     const current = recallPackage(join(root, 'home', '.gap', 'store', 'recall', 'bbbb222'));

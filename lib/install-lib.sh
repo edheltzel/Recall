@@ -2990,7 +2990,9 @@ let doc;
 try { doc = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")); } catch { process.exit(0); }
 if (!doc || !Array.isArray(doc.packages)) process.exit(0);
 const current = resolve(process.env.CURRENT_DIR);
-const name = JSON.parse(readFileSync(join(process.env.CURRENT_DIR, "package.json"), "utf8")).name;
+const name = JSON.parse(readFileSync(join(process.env.CURRENT_DIR, "package.json"), "utf8").replace(/^\uFEFF/, "")).name;
+const found = new Map();
+const bom = (text) => text.replace(/^\uFEFF/, "");
 for (const entry of doc.packages) {
   const raw = typeof entry === "string" ? entry : entry && typeof entry.source === "string" ? entry.source : "";
   const source = raw.trim();
@@ -3002,14 +3004,17 @@ for (const entry of doc.packages) {
   if (resolve(path) === current) continue;
   let owned = false;
   try {
-    const manifest = JSON.parse(readFileSync(join(path, "package.json"), "utf8"));
+    const manifest = JSON.parse(bom(readFileSync(join(path, "package.json"), "utf8")));
     owned = manifest.name === name && manifest.pi !== undefined && existsSync(join(path, "lib", "install-lib.sh"));
   } catch {}
   if (!owned && !existsSync(path) && /\/\.gap\/store\/recall\/[0-9a-f]{7,40}$/.test(resolve(path))) owned = true;
   if (!owned) continue;
-  const { source: _source, ...filters } = typeof entry === "string" ? {} : entry;
-  console.log(JSON.stringify({ path: resolve(path), filters }));
+  const { source: _source, autoload, ...filters } = typeof entry === "string" ? {} : entry;
+  const filtered = Object.keys(filters).length > 0 || autoload === false;
+  const key = resolve(path);
+  found.set(key, (found.get(key) ?? false) || filtered);
 }
+for (const [path, filtered] of found) console.log(JSON.stringify({ path, filters: filtered ? { filtered: true } : {} }));
 '
 }
 
