@@ -109,6 +109,9 @@ fi
 # Platform configuration
 : "${OPENCODE_CONFIG_DIR:=${XDG_CONFIG_HOME:-$HOME/.config}/opencode}"
 : "${PI_CONFIG_DIR:=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}}"
+case "$PI_CONFIG_DIR" in
+  "~"|"~/"*) PI_CONFIG_DIR="$HOME${PI_CONFIG_DIR#\~}" ;;
+esac
 : "${GROK_CONFIG_DIR:=${GROK_HOME:-$HOME/.grok}}"
 # The lifecycle installer owns only omp skills; native capture is managed
 # separately through the package's omp extension. This config dir is solely
@@ -2987,7 +2990,7 @@ import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 const file = process.env.SETTINGS_FILE;
 let doc;
-try { doc = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")); } catch { process.exit(0); }
+try { doc = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")); } catch { process.exit(2); }
 if (!doc || !Array.isArray(doc.packages)) process.exit(0);
 const current = resolve(process.env.CURRENT_DIR);
 const name = JSON.parse(readFileSync(join(process.env.CURRENT_DIR, "package.json"), "utf8").replace(/^\uFEFF/, "")).name;
@@ -3053,7 +3056,10 @@ process.exit(hit ? 0 : 1);
 recall_install_pi_package() {
   log_info "Installing Recall's native Pi extension + skill package..."
   local superseded
-  superseded="$(recall_other_pi_recall_packages)"
+  if ! superseded="$(recall_other_pi_recall_packages)"; then
+    log_warn "Could not read Pi's settings.json; left any older Recall packages in place"
+    superseded=""
+  fi
   if ! PI_CODING_AGENT_DIR="$PI_CONFIG_DIR" pi install "$RECALL_REPO_DIR" --no-approve 2>/dev/null; then
     log_error "Pi rejected the Recall package at $RECALL_REPO_DIR"
     return 1
@@ -3071,7 +3077,7 @@ recall_install_pi_package() {
     return 1
   fi
 
-  local line stale filters
+  local line stale filters remaining
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     stale="$(bun -e 'process.stdout.write(JSON.parse(process.argv[1]).path)' "$line")"
@@ -3079,7 +3085,9 @@ recall_install_pi_package() {
     if [[ -n "$filters" ]]; then
       log_warn "Left the older Recall Pi package in place because it carries your resource filters: $stale (run pi remove on it once you have moved the filters to the new entry)"
     elif PI_CODING_AGENT_DIR="$PI_CONFIG_DIR" pi remove "$stale" --no-approve >/dev/null 2>&1 \
-      && ! recall_other_pi_recall_packages | grep -Fq "\"path\":$(bun -e 'process.stdout.write(JSON.stringify(process.argv[1]))' "$stale")"; then
+      && remaining="$(recall_other_pi_recall_packages)" \
+      && recall_pi_package_registered \
+      && ! grep -Fq "\"path\":$(bun -e 'process.stdout.write(JSON.stringify(process.argv[1]))' "$stale")" <<<"$remaining"; then
       log_info "Removed superseded Recall Pi package: $stale"
     else
       log_warn "Could not remove superseded Recall Pi package: $stale"
