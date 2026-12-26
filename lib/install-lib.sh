@@ -111,6 +111,7 @@ fi
 : "${PI_CONFIG_DIR:=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}}"
 case "$PI_CONFIG_DIR" in
   "~"|"~/"*) PI_CONFIG_DIR="$HOME${PI_CONFIG_DIR#\~}" ;;
+  file://*) PI_CONFIG_DIR="${PI_CONFIG_DIR#file://}" ;;
 esac
 : "${GROK_CONFIG_DIR:=${GROK_HOME:-$HOME/.grok}}"
 # The lifecycle installer owns only omp skills; native capture is managed
