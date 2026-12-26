@@ -2973,7 +2973,7 @@ recall_remove_legacy_pi_resources() {
 # Pi keeps one settings.json "packages" entry per path, and GAP installs each
 # Recall commit from its own ~/.gap/store/recall/<commit> folder, so every
 # update would add another entry that loads the same skills and extension.
-# Print the entries (as written) of every Recall package except the one being
+# Print the absolute path of every Recall package except the one being
 # installed. A store folder that GAP already pruned has no package.json left to
 # read, so a path shaped like a GAP store folder counts as Recall's too.
 recall_other_pi_recall_packages() {
@@ -2997,9 +2997,12 @@ for (const entry of doc.packages) {
   const path = source.startsWith("~/") ? join(homedir(), source.slice(2)) : isAbsolute(source) ? source : resolve(dirname(file), source);
   if (real(path) === current) continue;
   let owned = false;
-  try { owned = JSON.parse(readFileSync(join(path, "package.json"), "utf8")).name === name; } catch {}
+  try {
+    const manifest = JSON.parse(readFileSync(join(path, "package.json"), "utf8"));
+    owned = manifest.name === name && manifest.pi !== undefined && existsSync(join(path, "lib", "install-lib.sh"));
+  } catch {}
   if (!owned && !existsSync(path) && /\/\.gap\/store\/recall\/[0-9a-f]{7,40}$/.test(resolve(path))) owned = true;
-  if (owned) console.log(source);
+  if (owned) console.log(resolve(path));
 }
 '
 }
@@ -3009,15 +3012,8 @@ for (const entry of doc.packages) {
 # remain deliberately separate steps in recall_install_pi_platform.
 recall_install_pi_package() {
   log_info "Installing Recall's native Pi extension + skill package..."
-  local stale
-  while IFS= read -r stale; do
-    [[ -n "$stale" ]] || continue
-    if PI_CODING_AGENT_DIR="$PI_CONFIG_DIR" pi remove "$stale" --no-approve >/dev/null 2>&1; then
-      log_info "Removed superseded Recall Pi package: $stale"
-    else
-      log_warn "Could not remove superseded Recall Pi package: $stale"
-    fi
-  done < <(recall_other_pi_recall_packages)
+  local superseded
+  superseded="$(recall_other_pi_recall_packages)"
   if ! PI_CODING_AGENT_DIR="$PI_CONFIG_DIR" pi install "$RECALL_REPO_DIR" --no-approve 2>/dev/null; then
     log_error "Pi rejected the Recall package at $RECALL_REPO_DIR"
     return 1
@@ -3029,6 +3025,16 @@ recall_install_pi_package() {
     log_error "Pi did not retain Recall's package registration at $RECALL_REPO_DIR"
     return 1
   fi
+
+  local stale
+  while IFS= read -r stale; do
+    [[ -n "$stale" ]] || continue
+    if PI_CODING_AGENT_DIR="$PI_CONFIG_DIR" pi remove "$stale" --no-approve >/dev/null 2>&1; then
+      log_info "Removed superseded Recall Pi package: $stale"
+    else
+      log_warn "Could not remove superseded Recall Pi package: $stale"
+    fi
+  done <<<"$superseded"
 
   recall_remove_legacy_pi_resources
   log_success "Recall Pi package ready (extensions + skills)"

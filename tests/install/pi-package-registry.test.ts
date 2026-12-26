@@ -11,6 +11,7 @@ echo "pi $*" >> "$FAKE_PI_LOG"
 settings="$PI_CODING_AGENT_DIR/settings.json"
 case "$1" in
   install)
+    [[ -z "$FAKE_PI_FAIL_INSTALL" ]] || exit 1
     bun -e '
       const fs = require("fs"), path = require("path");
       const file = process.argv[1], target = process.argv[2];
@@ -63,8 +64,15 @@ describe('recall_install_pi_package keeps one Recall package registered', () => 
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
   function recallPackage(dir: string, name = 'recall-memory') {
+    mkdirSync(join(dir, 'lib'), { recursive: true });
+    writeFileSync(join(dir, 'lib', 'install-lib.sh'), '#!/bin/bash\n');
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name, version: '1.0.0', pi: { skills: ['./skills'] } }));
+    return dir;
+  }
+
+  function lookalikePackage(dir: string) {
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name, version: '1.0.0' }));
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'recall-memory', version: '9.9.9' }));
     return dir;
   }
 
@@ -117,7 +125,44 @@ describe('recall_install_pi_package keeps one Recall package registered', () => 
     expect(calls).not.toContain(`pi remove ${current}`);
     expect(calls).not.toContain(other);
     expect(calls).toContain(`pi install ${current}`);
-    void oldStore; void devCheckout; void danglingStore;
+    for (const removed of [oldStore, devCheckout, danglingStore]) expect(calls).toContain(`pi remove ${removed} --no-approve`);
+    expect(calls).not.toMatch(/pi remove \.\./);
+  });
+
+  test('keeps an unrelated package that only shares the name', () => {
+    const lookalike = lookalikePackage(join(root, 'dev', 'lookalike'));
+    const current = recallPackage(join(root, 'home', '.gap', 'store', 'recall', 'bbbb222'));
+    writeFileSync(join(piDir, 'settings.json'), JSON.stringify({ packages: ['../../../dev/lookalike'] }));
+
+    expect(install(current).status).toBe(0);
+
+    expect(readFileSync(log, 'utf-8')).not.toContain(`pi remove ${lookalike}`);
+    expect(JSON.parse(readFileSync(join(piDir, 'settings.json'), 'utf-8')).packages).toContain('../../../dev/lookalike');
+  });
+
+  test('removes nothing when the new package fails to install', () => {
+    const store = join(root, 'home', '.gap', 'store', 'recall');
+    recallPackage(join(store, 'aaaa111'));
+    const current = recallPackage(join(store, 'bbbb222'));
+    writeFileSync(join(piDir, 'settings.json'), JSON.stringify({ packages: ['../../.gap/store/recall/aaaa111'] }));
+
+    const result = spawnSync('bash', ['-c', `source "${REPO}/lib/install-lib.sh" >/dev/null 2>&1 && recall_install_pi_package`], {
+      env: {
+        ...process.env,
+        PATH: `${bin}:${process.env.PATH}`,
+        HOME: join(root, 'home'),
+        PI_CONFIG_DIR: piDir,
+        PI_CODING_AGENT_DIR: piDir,
+        RECALL_REPO_DIR: current,
+        FAKE_PI_LOG: log,
+        FAKE_PI_FAIL_INSTALL: '1',
+      },
+      encoding: 'utf-8',
+    });
+
+    expect(result.status).not.toBe(0);
+    expect(readFileSync(log, 'utf-8')).not.toContain('pi remove');
+    expect(JSON.parse(readFileSync(join(piDir, 'settings.json'), 'utf-8')).packages).toEqual(['../../.gap/store/recall/aaaa111']);
   });
 
   test('is a plain install when no other Recall package is registered', () => {
