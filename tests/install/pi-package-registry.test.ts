@@ -15,7 +15,7 @@ case "$1" in
     bun -e '
       const fs = require("fs"), path = require("path");
       const file = process.argv[1], target = process.argv[2];
-      const doc = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+      const doc = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")) : {};
       doc.packages = doc.packages ?? [];
       const rel = path.relative(path.dirname(file), target);
       if (!doc.packages.includes(rel)) doc.packages.push(rel);
@@ -26,7 +26,7 @@ case "$1" in
     bun -e '
       const fs = require("fs"), path = require("path");
       const file = process.argv[1], target = process.argv[2];
-      const doc = JSON.parse(fs.readFileSync(file, "utf8"));
+      const doc = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
       const rel = path.relative(path.dirname(file), target);
       doc.packages = doc.packages.filter((p) => { const src = typeof p === "string" ? p : p.source; return src !== target && src !== rel; });
       fs.writeFileSync(file, JSON.stringify(doc, null, 2));
@@ -36,7 +36,7 @@ case "$1" in
     bun -e '
       const fs = require("fs"), path = require("path");
       const file = process.argv[1];
-      const doc = JSON.parse(fs.readFileSync(file, "utf8"));
+      const doc = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
       for (const p of doc.packages ?? []) console.log(typeof p === "string" && !p.includes(":") ? path.resolve(path.dirname(file), p) : JSON.stringify(p));
     ' "$settings"
     ;;
@@ -127,6 +127,33 @@ describe('recall_install_pi_package keeps one Recall package registered', () => 
     expect(calls).toContain(`pi install ${current}`);
     for (const removed of [oldStore, devCheckout, danglingStore]) expect(calls).toContain(`pi remove ${removed} --no-approve`);
     expect(calls).not.toMatch(/pi remove \.\./);
+  });
+
+  test('carries a resource filter from the superseded entry to the new one', () => {
+    const store = join(root, 'home', '.gap', 'store', 'recall');
+    recallPackage(join(store, 'aaaa111'));
+    const current = recallPackage(join(store, 'bbbb222'));
+    writeFileSync(join(piDir, 'settings.json'), JSON.stringify({
+      packages: [{ source: '../../.gap/store/recall/aaaa111', extensions: [], skills: ['skills/do-recall-recall'] }],
+    }, null, 2));
+
+    expect(install(current).status).toBe(0);
+
+    const settings = JSON.parse(readFileSync(join(piDir, 'settings.json'), 'utf-8'));
+    expect(settings.packages).toEqual([
+      { source: '../../.gap/store/recall/bbbb222', extensions: [], skills: ['skills/do-recall-recall'] },
+    ]);
+  });
+
+  test('recognises file:// sources and a UTF-8 BOM in settings.json', () => {
+    const store = join(root, 'home', '.gap', 'store', 'recall');
+    const dev = recallPackage(join(root, 'dev', 'Recall'));
+    const current = recallPackage(join(store, 'bbbb222'));
+    writeFileSync(join(piDir, 'settings.json'), '\uFEFF' + JSON.stringify({ packages: ['file://' + dev] }));
+
+    expect(install(current).status).toBe(0);
+
+    expect(readFileSync(log, 'utf-8')).toContain(`pi remove ${dev} --no-approve`);
   });
 
   test('keeps an unrelated package that only shares the name', () => {

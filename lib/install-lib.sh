@@ -2984,17 +2984,21 @@ recall_other_pi_recall_packages() {
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { homedir } from "node:os";
+import { fileURLToPath } from "node:url";
 const file = process.env.SETTINGS_FILE;
 let doc;
-try { doc = JSON.parse(readFileSync(file, "utf8")); } catch { process.exit(0); }
+try { doc = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")); } catch { process.exit(0); }
 if (!doc || !Array.isArray(doc.packages)) process.exit(0);
 const real = (p) => { try { return realpathSync(p); } catch { return resolve(p); } };
 const current = real(process.env.CURRENT_DIR);
 const name = JSON.parse(readFileSync(join(process.env.CURRENT_DIR, "package.json"), "utf8")).name;
 for (const entry of doc.packages) {
   const source = typeof entry === "string" ? entry : entry && typeof entry.source === "string" ? entry.source : "";
-  if (!source || /^[a-z][a-z0-9+.-]*:/i.test(source)) continue;
-  const path = source.startsWith("~/") ? join(homedir(), source.slice(2)) : isAbsolute(source) ? source : resolve(dirname(file), source);
+  if (!source) continue;
+  let path;
+  if (source.startsWith("file://")) { try { path = fileURLToPath(source); } catch { continue; } }
+  else if (/^[a-z][a-z0-9+.-]*:/i.test(source)) continue;
+  else path = source.startsWith("~/") ? join(homedir(), source.slice(2)) : isAbsolute(source) ? source : resolve(dirname(file), source);
   if (real(path) === current) continue;
   let owned = false;
   try {
@@ -3002,8 +3006,35 @@ for (const entry of doc.packages) {
     owned = manifest.name === name && manifest.pi !== undefined && existsSync(join(path, "lib", "install-lib.sh"));
   } catch {}
   if (!owned && !existsSync(path) && /\/\.gap\/store\/recall\/[0-9a-f]{7,40}$/.test(resolve(path))) owned = true;
-  if (owned) console.log(resolve(path));
+  if (!owned) continue;
+  const { source: _source, ...filters } = typeof entry === "string" ? {} : entry;
+  console.log(JSON.stringify({ path: resolve(path), filters }));
 }
+'
+}
+
+# Carry a user's resource filters (for example "extensions": []) from a
+# superseded Recall package entry onto the entry of the package just installed.
+recall_carry_pi_package_filters() {
+  local settings="$PI_CONFIG_DIR/settings.json"
+  [[ -f "$settings" ]] || return 0
+  SETTINGS_FILE="$settings" CURRENT_DIR="$RECALL_REPO_DIR" FILTERS_JSON="$1" \
+    bun -e '
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, resolve } from "node:path";
+import { homedir } from "node:os";
+const file = process.env.SETTINGS_FILE;
+const doc = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+const filters = JSON.parse(process.env.FILTERS_JSON);
+const real = (p) => { try { return realpathSync(p); } catch { return resolve(p); } };
+const current = real(process.env.CURRENT_DIR);
+const at = (source) => real(source.startsWith("~/") ? join(homedir(), source.slice(2)) : isAbsolute(source) ? source : resolve(dirname(file), source));
+doc.packages = doc.packages.map((entry) => {
+  const source = typeof entry === "string" ? entry : entry && typeof entry.source === "string" ? entry.source : "";
+  if (!source || /^[a-z][a-z0-9+.-]*:/i.test(source) || at(source) !== current) return entry;
+  return { ...(typeof entry === "string" ? {} : entry), source, ...filters };
+});
+writeFileSync(file, JSON.stringify(doc, null, 2) + "\n");
 '
 }
 
@@ -3026,15 +3057,21 @@ recall_install_pi_package() {
     return 1
   fi
 
-  local stale
-  while IFS= read -r stale; do
-    [[ -n "$stale" ]] || continue
+  local line stale filters carried=""
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    stale="$(bun -e 'process.stdout.write(JSON.parse(process.argv[1]).path)' "$line")"
+    filters="$(bun -e 'const f = JSON.parse(process.argv[1]).filters; process.stdout.write(Object.keys(f).length ? JSON.stringify(f) : "")' "$line")"
+    [[ -z "$carried" ]] && carried="$filters"
     if PI_CODING_AGENT_DIR="$PI_CONFIG_DIR" pi remove "$stale" --no-approve >/dev/null 2>&1; then
       log_info "Removed superseded Recall Pi package: $stale"
     else
       log_warn "Could not remove superseded Recall Pi package: $stale"
     fi
   done <<<"$superseded"
+  if [[ -n "$carried" ]]; then
+    recall_carry_pi_package_filters "$carried" || log_warn "Could not carry your Recall Pi package filters to the new entry"
+  fi
 
   recall_remove_legacy_pi_resources
   log_success "Recall Pi package ready (extensions + skills)"
