@@ -503,11 +503,36 @@ describe('recall_configure_pi_mcp preserves user customizations', () => {
     const config = JSON.parse(readFileSync(mcpJsonPath, 'utf-8'));
     expect(config.mcpServers['recall-memory']).toMatchObject({
       args: [],
-      lifecycle: 'lazy',
-      directTools: true,
       exposure: 'direct',
       env: { RECALL_DB_PATH: join(sandboxDir, 'fake-recall.db') },
     });
+    const entry = config.mcpServers['recall-memory'];
+    for (const key of ['lifecycle', 'directTools', 'environment']) expect(entry).not.toHaveProperty(key);
+  });
+
+  test('drops adapter-only keys Pi ignores from an existing recall-memory entry, keeping the user exposure and other servers', () => {
+    writeFileSync(mcpJsonPath, JSON.stringify({
+      mcpServers: {
+        'recall-memory': {
+          command: '/old/recall-mcp',
+          args: [],
+          lifecycle: 'lazy',
+          directTools: false,
+          environment: { RECALL_DB_PATH: '/old/db' },
+          env: { KEEP: 'yes' },
+        },
+        context7: { url: 'https://example.test/mcp', lifecycle: 'lazy' },
+      },
+    }, null, 2));
+
+    runConfigure();
+
+    const config = JSON.parse(readFileSync(mcpJsonPath, 'utf-8'));
+    const entry = config.mcpServers['recall-memory'];
+    for (const key of ['lifecycle', 'directTools', 'environment']) expect(entry).not.toHaveProperty(key);
+    expect(entry.exposure).toBe('codemode');
+    expect(entry.env).toEqual({ KEEP: 'yes', RECALL_DB_PATH: join(sandboxDir, 'fake-recall.db') });
+    expect(config.mcpServers.context7).toEqual({ url: 'https://example.test/mcp', lifecycle: 'lazy' });
   });
 
   test('preserves inline // comments, non-Recall MCP entries, and JSON5 trailing commas', () => {
@@ -590,7 +615,7 @@ describe('recall_configure_pi_mcp preserves user customizations', () => {
     expect(after).toContain('fake-recall.db');
   });
 
-  test('preserves an explicit user directTools preference while defaulting fresh installs on', () => {
+  test('translates an explicit user directTools preference into exposure while defaulting fresh installs on', () => {
     writeFileSync(mcpJsonPath, JSON.stringify({
       mcpServers: {
         'recall-memory': {
@@ -604,7 +629,7 @@ describe('recall_configure_pi_mcp preserves user customizations', () => {
     runConfigure();
 
     const config = JSON.parse(readFileSync(mcpJsonPath, 'utf-8'));
-    expect(config.mcpServers['recall-memory'].directTools).toBe(false);
+    expect(config.mcpServers['recall-memory']).not.toHaveProperty('directTools');
     expect(config.mcpServers['recall-memory'].exposure).toBe('codemode');
     expect(config.mcpServers['recall-memory'].env.RECALL_DB_PATH).toContain('fake-recall.db');
   });

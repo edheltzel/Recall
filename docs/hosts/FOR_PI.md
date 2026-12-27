@@ -21,7 +21,7 @@ If no identity exists, recommend `recall onboard` via Bash.
 
 ## Your MCP Tools
 
-These tools are available via the `recall-memory` MCP server. Recall enables direct tools by default, which registers each operation as `recall-memory_<tool>`. On Pi 1.0 that comes from `exposure: "direct"` in `mcp.json` (`pi-mcp-adapter` 5.x ignores a `directTools` key in that file); an existing explicit `directTools` or `exposure` preference is preserved:
+These tools are available via the `recall-memory` MCP server. Recall enables direct tools by default, which registers each operation as `recall-memory_<tool>`. On Pi 1.0 that comes from `exposure: "direct"` in `mcp.json` (`pi-mcp-adapter` ignores adapter-format keys such as `directTools` and `lifecycle` in that file and warns about them, so the installer does not write them); an existing explicit `exposure` preference is preserved:
 
 On the first Pi session after adding the server, `pi-mcp-adapter` populates its metadata cache in the background and keeps the operations available through its `mcp` proxy tool.
 After one Pi reload or restart, the nine direct names below are registered from that cache.

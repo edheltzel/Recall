@@ -46,7 +46,7 @@ Install the Recall binaries through the canonical [Installation guide](installat
 pi install /absolute/path/to/Recall
 ```
 
-`pi install /absolute/path/to/Recall` is the extensions + skills attach.
+`pi install /absolute/path/to/Recall` is the extensions + skills attach. Pi adds one `settings.json` entry per path and never replaces an older one, so the installer first runs `pi remove` for every other registered Recall package (a dev checkout, a global install, or an earlier `~/.gap/store/recall/<commit>` folder).
 
 That command loads extensions and skills. It does **not** register MCP or put `recall` / `recall-mcp` on `PATH`. Complete the MCP half:
 
@@ -87,9 +87,9 @@ The separately configured `recall-memory` server exposes all nine Recall operati
 - `memory_dump`
 - `decision_update`
 
-Recall enables direct tools by default, registered as `recall-memory_<tool>` (adapter default `toolPrefix: "server"` keeps hyphens; a hyphen-stripped `recall_memory_` prefix is not the contract). Pi 1.0's `mcp.json` is native config: `pi-mcp-adapter` 5.x ignores `directTools` in that file and maps `exposure: "direct"` onto direct tools. The installer writes both (`exposure` for Pi 1.0, `directTools` for older adapter configs). Without the adapter, Pi's own names are `mcp__recall_memory__<tool>`.
+Recall enables direct tools by default, registered as `recall-memory_<tool>` (adapter default `toolPrefix: "server"` keeps hyphens; a hyphen-stripped `recall_memory_` prefix is not the contract). Pi 1.0's `mcp.json` is native config: `pi-mcp-adapter` 5.x ignores `directTools` in that file and maps `exposure: "direct"` onto direct tools. The installer writes only Pi's own keys (`command`, `args`, `env`, `exposure`) and removes `lifecycle`, `directTools` and `environment` from an earlier install's `recall-memory` entry. Without the adapter, Pi's own names are `mcp__recall_memory__<tool>`.
 
-An existing explicit `directTools` or `exposure` preference is preserved. A saved `directTools` value with no `exposure` is translated (`false` → `codemode`, `"search"` → `deferred`, a name list → `codemode` plus `toolExposure`) so Pi 1.0 still honors it.
+An existing explicit `exposure` preference is preserved. A saved `directTools` value with no `exposure` is translated (`false` → `codemode`, `"search"` → `deferred`, a name list → `codemode` plus `toolExposure`) before the key is removed, so the choice still applies.
 
 On the first Pi session after a new server is configured, the adapter exposes its `mcp` proxy while it builds the metadata cache.
 

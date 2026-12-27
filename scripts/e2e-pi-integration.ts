@@ -224,7 +224,7 @@ async function main(): Promise<void> {
 
   const mcpConfig = JSON.parse(readFileSync(join(testPiHome, 'mcp.json'), 'utf-8'));
   const recallServer = mcpConfig.mcpServers?.['recall-memory'];
-  if (recallServer?.env?.RECALL_DB_PATH !== testDb || recallServer?.directTools !== true || recallServer?.exposure !== 'direct') {
+  if (recallServer?.env?.RECALL_DB_PATH !== testDb || recallServer?.exposure !== 'direct' || ['lifecycle', 'directTools', 'environment'].some((key) => key in recallServer)) {
     throw new Error(`unexpected Pi MCP registration: ${JSON.stringify(recallServer)}`);
   }
   console.log('pi.install_idempotent=true');
