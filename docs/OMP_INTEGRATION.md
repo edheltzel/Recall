@@ -28,7 +28,7 @@ Do not install the npm package named `recall-memory`; that name is an unrelated 
 
 - The awaited `session_stop` event runs after the main agent and its background work settle. omp does not emit it for task/subagent sessions.
 - The extension reads `ctx.sessionManager.getBranch()` and sends ordered user/assistant text to its package-local `dist/index.js capture` (stdin JSON, contract 1, harness `omp`, event `turn_end`). No global `recall` executable is required. Door: [Capture adapter](CAPTURE_ADAPTER.md).
-- Tool calls/results, thinking, images, developer/system instructions, and custom/summary entries are excluded before that call.
+- Tool calls/results, thinking, images, developer/system instructions, and custom/summary entries are excluded before that call. The one exception is a skill launch: its submitted prompt (such as `/skill:do-regroup`) is kept, without the skill's instructions. Skills omp loads by itself are excluded. If a launch has no recorded prompt, as in sessions from older omp versions, capture warns once per session and saves the rest.
 - The extension scrubs secrets before sizing and trimming. Core scrubs again, tags the row `automatic-capture,omp`, and stores it at importance 6. This is not a model-backed extraction or a curated `fabric` call.
 - The database defaults to `~/.agents/Recall/recall.db`; `RECALL_DB_PATH` retains its existing override.
 
