@@ -294,7 +294,7 @@ function ompMessageText(content: unknown): string {
 
 /**
  * Submitted text of a skill launch, from `details` (`content` is the whole SKILL.md).
- * undefined: not a launch, or omp injected the skill itself. '': a launch whose text is not recorded.
+ * undefined: not a launch, or omp injected the skill itself. '': a launch whose text or sender is not recorded.
  */
 function ompSkillPrompt(row: Record<string, unknown>): string | undefined {
   if (row.type !== 'custom_message' || row.customType !== 'skill-prompt' || row.attribution === 'agent') return undefined;
@@ -413,7 +413,7 @@ export async function captureOmpSessionStop(
     let text = scrub(ompBranchMessages(entries).map(message => message.content).join('\n\n')).text;
     if (!skillWarnings.has(sessionId) && entries.some(entry => ompSkillPrompt(entry as Record<string, unknown>) === '')) {
       skillWarnings.add(sessionId);
-      warn(ctx, pi, 'Recall omp capture: a skill launch has no recorded prompt and was not saved');
+      warn(ctx, pi, 'Recall omp capture: could not identify the submitted prompt of a skill launch, so it was not saved');
     }
     if (!text.trim()) return;
 

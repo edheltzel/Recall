@@ -227,11 +227,11 @@ describe('omp native extension', () => {
     expect(captured).toEqual([expected]);
     expect(warnings).toEqual([]);
 
-    const unrecorded = [...branch, skill('s3', { name: 'do-commit', args: 'land' }), skill('s4', null)];
+    const unrecorded = [...branch, skill('s3', { name: 'do-commit', args: 'land' }), skill('s4', null), { ...skill('s5', { name: 'x', prompt: 'UNKNOWN_SENDER' }), attribution: undefined }];
     await capture('sess-skill-old', unrecorded);
     await capture('sess-skill-old', unrecorded);
     expect(captured).toEqual([expected, expected, expected]);
-    expect(warnings).toEqual(['Recall omp capture: a skill launch has no recorded prompt and was not saved']);
+    expect(warnings).toEqual(['Recall omp capture: could not identify the submitted prompt of a skill launch, so it was not saved']);
   });
 
   test('malformed branch does not spawn', async () => {
