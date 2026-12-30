@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Database } from 'bun:sqlite';
 import type { z } from 'zod';
 import { resolveDbPath as getDbPath } from '../../hooks/lib/db-path';
-import { resolveExtractorConfig } from '../../hooks/lib/extractor-config';
+import { automaticCurationEnabled } from '../../hooks/lib/extractor-config';
 import { scrub } from '../../hooks/lib/write-safety';
 import { exclusiveLoaLock, ompCuratedSnapshotBehind, releaseLoaLock } from './loa-protocol';
 
@@ -374,10 +374,8 @@ export function curatedSnapshotBehind(sessionId: string): boolean {
   }
 }
 
-/** Curation sends the whole conversation to a model, so it runs only when config.json opts in. */
 function curationDue(sessionId: string): boolean {
-  const { curated } = resolveExtractorConfig();
-  return curated.ok && curated.value.auto === true && curatedSnapshotBehind(sessionId);
+  return automaticCurationEnabled() && curatedSnapshotBehind(sessionId);
 }
 
 export function spawnLoaOmpEnd(

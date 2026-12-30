@@ -403,3 +403,9 @@ export function resolveHarnessConfig(
     cluster: parseHarnessList(parsed.cluster, 'cluster', false),
   };
 }
+
+/** Background curation sends the whole conversation to a model, so it runs only when config.json opts in. */
+export function automaticCurationEnabled(): boolean {
+  const { curated } = resolveExtractorConfig();
+  return curated.ok && curated.value.auto === true;
+}

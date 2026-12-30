@@ -5,6 +5,7 @@ import { detectProject } from '../lib/project.js';
 import { embed, embeddingToBlob, checkEmbeddingService } from '../lib/embeddings.js';
 import { getDb } from '../db/connection.js';
 import { formatMessagesForExtraction, runFabricExtract } from '../lib/extraction.js';
+import { automaticCurationEnabled } from '../lib/extractor-config.js';
 import { spawn } from 'node:child_process';
 import type { LoaEntry, Message } from '../types/index.js';
 import { exclusiveLoaLock, loadOmpLifecycleMessages, OMP_CURATED_DESCRIPTION, ompCuratedSnapshotBehind, ompSnapshotsMatch, releaseLoaLock } from '../../hosts/omp/loa-protocol.js';
@@ -332,6 +333,8 @@ export async function runLoaOmpEnd(
   let completed = false;
   try {
     for (let attempt = 0; attempt < OMP_LOA_ATTEMPTS; attempt++) {
+      // Every retry and successor passes here, so turning it off stops a running worker.
+      if (!automaticCurationEnabled()) return 0;
       const messages = loadOmpLifecycleMessages(getDb(), sessionId) as Message[];
       if (messages.length === 0) {
         completed = true;

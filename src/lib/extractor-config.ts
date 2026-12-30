@@ -3,6 +3,7 @@
 // so Curated LoA does not parse config a second time.
 export {
   ExtractorConfigError,
+  automaticCurationEnabled,
   defaultExtractorConfigPath,
   requireAutomaticExtractor,
   requireCuratedExtractor,

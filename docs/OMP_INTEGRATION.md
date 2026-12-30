@@ -35,7 +35,7 @@ Do not install the npm package named `recall-memory`; that name is an unrelated 
 
 This is turn-completion capture, not crash recovery. An interrupted turn before `session_stop` is not guaranteed captured. Shutdown and pre-compaction hooks are not installed. The active branch is read again on the next stop after a failure.
 
-Background curation is off by default. Each run sends the whole scrubbed conversation, not only the new turn, to the model behind the Curated Extractor. It can run after every turn that changes the chat. To turn it on, set `auto` in `~/.agents/Recall/config.json`; only `true` enables it, and the next completed turn picks it up:
+Background curation is off by default. Each run sends the whole scrubbed conversation, not only the new turn, to the model behind the Curated Extractor. It can run after every turn that changes the chat. To turn it on, set `auto` in `~/.agents/Recall/config.json`; only `true` enables it, and the next completed turn picks it up. Turning it off also stops a running worker before its next extraction:
 
 ```json
 { "extractor": { "curated": { "id": "fabric", "auto": true } } }
@@ -65,7 +65,7 @@ bun run test:e2e:omp
 omp plugin uninstall recall-memory
 ```
 
-The runtime check packs the distributable, links it into a disposable omp home, and uses the packaged CLI for initialization, capture, and search. A deterministic localhost model drives real headless omp turns. The check compares exact ordered roles and text, preserves earlier message IDs and native keys across resume, and verifies search results. After uninstall, it requires a third model request and the expected assistant answer before checking that the complete captured snapshot remains unchanged.
+The runtime check packs the distributable, links it into a disposable omp home, and uses the packaged CLI for initialization, capture, and search. A deterministic localhost model drives real headless omp turns. The check compares ordered text, keeps one session across resume, verifies search results, and confirms that a `--no-session` turn is not captured. After uninstall, it requires a fourth model request and the expected assistant answer before checking that the complete captured snapshot remains unchanged.
 
 During the script, before-and-after checks compare existence, size, modification time, and inode for the default production database, its WAL and SHM files, and the default omp plugin lockfile. These checks do not prove byte-identical preservation of all live state, cover nondefault production locations, or cover the preceding build. Test children receive disposable configuration and database paths, not live model credentials. Executables still resolve through inherited `PATH`; this is not a network or filesystem sandbox.
 
