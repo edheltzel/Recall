@@ -383,7 +383,7 @@ export function spawnLoaOmpEnd(
   launch: typeof spawn = spawn,
   onError?: () => void,
 ): void {
-  const child = launch('bun', [CLI_PATH, 'loa', 'omp-end', sessionId], {
+  const child = launch('bun', [CLI_PATH, 'loa', 'omp-end', '--auto', sessionId], {
     detached: true,
     stdio: 'ignore',
   });

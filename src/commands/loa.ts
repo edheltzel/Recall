@@ -259,8 +259,9 @@ export function runLoaList(limit: number = 10, json = false): void {
 
 const OMP_LOA_ATTEMPTS = 8;
 
+/** Successors are always background work, so they carry `--auto` even after a manual run. */
 function requeueOmpLoa(sessionId: string): void {
-  const child = spawn('bun', [process.argv[1], 'loa', 'omp-end', sessionId], {
+  const child = spawn('bun', [process.argv[1], 'loa', 'omp-end', '--auto', sessionId], {
     detached: true,
     stdio: 'ignore',
   });
@@ -321,6 +322,8 @@ function writeOmpCurated(
 export async function runLoaOmpEnd(
   sessionId: string,
   deps: {
+    /** Background run: needs the config opt-in. A manual `recall loa omp-end` does not. */
+    auto?: boolean;
     extract?: typeof runFabricExtract;
     afterLoad?: () => void;
     beforeWrite?: () => void;
@@ -334,7 +337,7 @@ export async function runLoaOmpEnd(
   try {
     for (let attempt = 0; attempt < OMP_LOA_ATTEMPTS; attempt++) {
       // Every retry and successor passes here, so turning it off stops a running worker.
-      if (!automaticCurationEnabled()) return 0;
+      if (deps.auto && !automaticCurationEnabled()) return 0;
       const messages = loadOmpLifecycleMessages(getDb(), sessionId) as Message[];
       if (messages.length === 0) {
         completed = true;
