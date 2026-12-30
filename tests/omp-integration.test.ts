@@ -199,6 +199,41 @@ describe('omp native extension', () => {
     expect(payload.text).not.toContain('t1');
   });
 
+  test('skill launches keep the submitted prompt, drop the skill body, and warn once when it is missing', async () => {
+    const skill = (id: string, details: unknown, attribution = 'user', customType = 'skill-prompt') => ({
+      type: 'custom_message', id, customType, attribution, content: 'SKILL_BODY', details,
+    });
+    const captured: string[] = [];
+    const warnings: string[] = [];
+    const capture = (sessionId: string, branch: unknown[]) => captureOmpSessionStop(
+      {},
+      uiCtx(message => warnings.push(message), { sessionManager: { getSessionId: () => sessionId, getBranch: () => branch } }),
+      undefined,
+      async (_file, _args, stdin) => {
+        captured.push(JSON.parse(stdin).text);
+        return 0;
+      },
+      curatedCurrent,
+    );
+    const branch = [
+      skill('s1', { name: 'do-regroup', prompt: 'run /skill:do-regroup password=abcdefghijk' }),
+      { type: 'message', id: 'a1', message: { role: 'assistant', content: 'regroup reply' } },
+      skill('s2', { name: 'autoloaded', prompt: 'AUTOLOADED' }, 'agent'),
+      skill('c1', { name: 'advisor', prompt: 'ADVISOR_NOTE' }, 'user', 'advisor'),
+    ];
+    const expected = 'run /skill:do-regroup password=[REDACTED:generic-assignment]\n\nregroup reply';
+
+    await capture('sess-skill', branch);
+    expect(captured).toEqual([expected]);
+    expect(warnings).toEqual([]);
+
+    const unrecorded = [...branch, skill('s3', { name: 'do-commit', args: 'land' }), skill('s4', null), { ...skill('s5', { name: 'x', prompt: 'UNKNOWN_SENDER' }), attribution: undefined }];
+    await capture('sess-skill-old', unrecorded);
+    await capture('sess-skill-old', unrecorded);
+    expect(captured).toEqual([expected, expected, expected]);
+    expect(warnings).toEqual(['Recall omp capture: could not identify the submitted prompt of a skill launch, so it was not saved']);
+  });
+
   test('malformed branch does not spawn', async () => {
     const messages: string[] = [];
     let spawned = false;

@@ -292,6 +292,19 @@ function ompMessageText(content: unknown): string {
   return parts.join('\n');
 }
 
+/**
+ * Submitted text of a skill launch, from `details` (`content` is the whole SKILL.md).
+ * undefined: not a launch, or omp injected the skill itself. '': a launch whose text or sender is not recorded.
+ */
+function ompSkillPrompt(row: Record<string, unknown>): string | undefined {
+  if (row.type !== 'custom_message' || row.customType !== 'skill-prompt' || row.attribution === 'agent') return undefined;
+  const details = row.details as { prompt?: unknown } | null | undefined;
+  const prompt = row.attribution === 'user' ? details?.prompt : undefined;
+  return typeof prompt === 'string' ? prompt.trim() : '';
+}
+
+const skillWarnings = new Set<string>();
+
 export interface OmpMessage { role: 'user' | 'assistant'; content: string; timestamp?: string }
 
 /** Ordered user/assistant messages. Malformed branches throw so capture/dump is not partial. */
@@ -316,6 +329,9 @@ export function ompBranchMessages(entries: unknown): OmpMessage[] {
       }
       seenIds.add(nativeId);
     }
+    const timestamp = typeof row.timestamp === 'string' && row.timestamp ? row.timestamp : undefined;
+    const skillPrompt = ompSkillPrompt(row);
+    if (skillPrompt) messages.push({ role: 'user', content: skillPrompt, timestamp });
     if (row.type !== 'message') continue;
     if (!nativeId || !row.message || typeof row.message !== 'object' || Array.isArray(row.message)) {
       throw new Error('omp lifecycle capture received a malformed session entry');
@@ -333,7 +349,7 @@ export function ompBranchMessages(entries: unknown): OmpMessage[] {
     messages.push({
       role: message.role,
       content,
-      timestamp: typeof row.timestamp === 'string' && row.timestamp ? row.timestamp : undefined,
+      timestamp,
     });
   }
   return messages;
@@ -395,6 +411,10 @@ export async function captureOmpSessionStop(
     }
 
     let text = scrub(ompBranchMessages(entries).map(message => message.content).join('\n\n')).text;
+    if (!skillWarnings.has(sessionId) && entries.some(entry => ompSkillPrompt(entry as Record<string, unknown>) === '')) {
+      skillWarnings.add(sessionId);
+      warn(ctx, pi, 'Recall omp capture: could not identify the submitted prompt of a skill launch, so it was not saved');
+    }
     if (!text.trim()) return;
 
     const trimmed = trimCaptureText(text, sessionId, ctx.cwd);
