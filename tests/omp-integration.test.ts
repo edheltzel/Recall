@@ -2,10 +2,12 @@ import { describe, expect, test } from 'bun:test';
 import type { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { Database } from 'bun:sqlite';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { resolveDbPath } from '../hooks/lib/db-path';
+import { ingestCaptureText, validateCapturePayload } from '../src/commands/capture';
+import { closeDb, initDb } from '../src/db/connection';
 import {
   captureOmpSessionStop,
   curatedSnapshotBehind,
@@ -481,6 +483,60 @@ describe('omp native extension', () => {
     } finally {
       if (previous === undefined) delete process.env.RECALL_HOME;
       else process.env.RECALL_HOME = previous;
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test('--no-session chats are not captured; saved chats are', async () => {
+    const captured: string[] = [];
+    const capture = (getSessionFile: () => string | undefined) => captureOmpSessionStop({}, uiCtx(() => {}, {
+      sessionManager: {
+        getSessionId: () => 'sess-file',
+        getSessionFile,
+        getBranch: () => [{ type: 'message', id: 'u1', message: { role: 'user', content: 'hi' } }],
+      },
+    }), undefined, async (_file, _args, stdin) => {
+      captured.push(JSON.parse(stdin).text);
+      return 0;
+    }, curatedCurrent);
+    await capture(() => undefined);
+    expect(captured).toEqual([]);
+    await capture(() => '/sessions/saved.jsonl');
+    expect(captured).toEqual(['hi']);
+  });
+
+  test('curation stays off until config.json opts in', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'recall-omp-optin-'));
+    const previous = { HOME: process.env.HOME, RECALL_DB_PATH: process.env.RECALL_DB_PATH, RECALL_HOME: process.env.RECALL_HOME };
+    closeDb();
+    process.env.HOME = home;
+    process.env.RECALL_DB_PATH = join(home, 'recall.db');
+    process.env.RECALL_HOME = home;
+    try {
+      initDb();
+      const spawned: string[] = [];
+      const capture = () => captureOmpSessionStop({}, uiCtx(() => {}), undefined, async (_file, _args, stdin) => {
+        ingestCaptureText(validateCapturePayload(JSON.parse(stdin)));
+        return 0;
+      }, undefined, undefined, id => { spawned.push(id); });
+
+      await capture();
+      expect(curatedSnapshotBehind('sess-1')).toBe(true);
+      expect(spawned).toEqual([]);
+
+      mkdirSync(join(home, '.agents', 'Recall'), { recursive: true });
+      writeFileSync(
+        join(home, '.agents', 'Recall', 'config.json'),
+        JSON.stringify({ extractor: { curated: { id: 'fabric', auto: true } } }),
+      );
+      await capture();
+      expect(spawned).toEqual(['sess-1']);
+    } finally {
+      closeDb();
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
       rmSync(home, { recursive: true, force: true });
     }
   });

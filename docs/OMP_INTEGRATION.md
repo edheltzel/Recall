@@ -27,6 +27,7 @@ Do not install the npm package named `recall-memory`; that name is an unrelated 
 ## Capture contract
 
 - The awaited `session_stop` event runs after the main agent and its background work settle. omp does not emit it for task/subagent sessions.
+- Chats started with `--no-session` are skipped. Paseo runs its title and commit-message jobs this way. `recall_dump` still works in them because you confirm it.
 - The extension reads `ctx.sessionManager.getBranch()` and sends ordered user/assistant text to its package-local `dist/index.js capture` (stdin JSON, contract 1, harness `omp`, event `turn_end`). No global `recall` executable is required. Door: [Capture adapter](CAPTURE_ADAPTER.md).
 - Tool calls/results, thinking, images, developer/system instructions, and custom/summary entries are excluded before that call. The one exception is a skill launch: its submitted prompt (such as `/skill:do-regroup`) is kept, without the skill's instructions. Skills omp loads by itself are excluded. If a launch has no recorded prompt, as in sessions from older omp versions, capture saves the rest and warns once per session each time omp runs.
 - The extension scrubs secrets before sizing and trimming. Core scrubs again, tags the row `automatic-capture,omp`, and stores it at importance 6. This is not a model-backed extraction or a curated `fabric` call.
@@ -34,7 +35,13 @@ Do not install the npm package named `recall-memory`; that name is an unrelated 
 
 This is turn-completion capture, not crash recovery. An interrupted turn before `session_stop` is not guaranteed captured. Shutdown and pre-compaction hooks are not installed. The active branch is read again on the next stop after a failure.
 
-After a successful capture, the extension opens the database read-only to check curation freshness. It detaches the package-local `recall loa omp-end <sessionId>` worker when the session has published lifecycle messages and its Curated entry is missing or its source pins differ from those messages, provided no worker holds the session lock. Revisiting an earlier snapshot also triggers curation. The worker releases its lock and checks again before finishing so a capture that deferred to it is still covered.
+Background curation is off by default. Each run sends the whole scrubbed conversation, not only the new turn, to the model behind the Curated Extractor. It can run after every turn that changes the chat. To turn it on, set `auto` in `~/.agents/Recall/config.json`; only `true` enables it, and the next completed turn picks it up:
+
+```json
+{ "extractor": { "curated": { "id": "fabric", "auto": true } } }
+```
+
+When it is on, after a successful capture the extension opens the database read-only to check curation freshness. It detaches the package-local `recall loa omp-end <sessionId>` worker when the session has published lifecycle messages and its Curated entry is missing or its source pins differ from those messages, provided no worker holds the session lock. Revisiting an earlier snapshot also triggers curation. The worker releases its lock and checks again before finishing so a capture that deferred to it is still covered.
 
 The worker uses the configured [Curated Extractor](architecture.md#extractor-config), Fabric by default, and creates one separate entry tagged `curated,omp`. Later successful extracts replace that entry's body, source pins, message count, and snapshot cursor while retaining its ID. Only the session's ordered published lifecycle messages are extracted; explicit dumps on the same session stay separate. A changed extract invalidates the entry's old embedding; this worker does not generate a replacement embedding. Extraction failure leaves the basic summary and any previous Curated entry unchanged; a later successful capture can retry curation. Basic capture continues to work without Fabric.
 

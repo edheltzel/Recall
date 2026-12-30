@@ -25,6 +25,8 @@ export interface AutomaticExtractorConfig {
 
 export interface CuratedExtractorConfig {
   primary: ExtractorStep;
+  /** Opt-in for background curation after omp turns. Explicit `recall loa` and dumps ignore it. */
+  auto?: true;
 }
 
 export interface ResolvedExtractorConfig {
@@ -141,7 +143,8 @@ function parseCurated(raw: unknown): PathResult<CuratedExtractorConfig> {
   if (raw === undefined) return { ok: true, value: defaultCurated() };
   const primary = parseStep(raw, CURATED_IDS, 'curated');
   if (!primary.ok) return primary;
-  return { ok: true, value: { primary: primary.value } };
+  const auto = (raw as Record<string, unknown>).auto === true;
+  return { ok: true, value: { primary: primary.value, ...(auto && { auto }) } };
 }
 
 function applyEnv(
@@ -164,7 +167,7 @@ function applyEnv(
       }
     : resolved.automatic;
   const curated = resolved.curated.ok && fabricModel
-    ? { ok: true as const, value: { primary: { ...resolved.curated.value.primary, model: fabricModel } } }
+    ? { ok: true as const, value: { ...resolved.curated.value, primary: { ...resolved.curated.value.primary, model: fabricModel } } }
     : resolved.curated;
   return { automatic, curated };
 }

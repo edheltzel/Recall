@@ -130,12 +130,15 @@ try {
   assert(keeper, 'resume stored the second prompt');
   const phraseSearch = await run([packagedCli, 'search', secondPrompt.replace(/\.$/, '')], 'bun');
   assert.match(phraseSearch, new RegExp(`\\[messages#${keeper.id}\\]`));
+  const ephemeralAnswer = await run([...flags, '--no-session', 'Unsaved chats stay out of Recall.']);
+  assert.match(ephemeralAnswer, /Native capture answer 3\./, '--no-session assistant turn completed');
+  assert.deepEqual(capturedMessages(), resumedMessages, '--no-session turn is not captured');
   await run(['plugin', 'uninstall', 'recall-memory']);
   const uncapturedAnswer = await run([...flags, '--continue', 'This turn must not be captured.']);
-  assert.match(uncapturedAnswer, /Native capture answer 3\./, 'post-uninstall assistant turn completed');
-  assert.equal(requests, 3, 'post-uninstall turn reached the model');
+  assert.match(uncapturedAnswer, /Native capture answer 4\./, 'post-uninstall assistant turn completed');
+  assert.equal(requests, 4, 'post-uninstall turn reached the model');
   assert.deepEqual(capturedMessages(), resumedMessages, 'completed post-uninstall turn leaves captured history unchanged');
-  console.log('PASS native plugin link, session_stop capture, resume deduplication, and uninstall.');
+  console.log('PASS native plugin link, session_stop capture, resume deduplication, --no-session skip, and uninstall.');
 } finally {
   server.stop(true);
   for (const [index, path] of protectedPaths.entries()) assertMetadataUnchanged(path, before[index]!);
