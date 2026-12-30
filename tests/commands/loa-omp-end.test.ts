@@ -35,6 +35,7 @@ beforeAll(async () => {
       }
     }
     const code = await runLoaOmpEnd(sessionId, {
+      auto: process.argv.includes('--auto'),
       [process.env.HOOK || 'afterLoad']: process.env.READY ? pause : undefined,
       extract(content) {
         if (process.env.COUNTER) {
@@ -286,13 +287,20 @@ describe('recall loa omp-end', () => {
       capture('ses-off', 'after opt-out', 1);
       return content;
     };
-    expect(await runLoaOmpEnd('ses-off', { extract })).toBe(0);
+    expect(await runLoaOmpEnd('ses-off', { auto: true, extract })).toBe(0);
     expect(seen).toHaveLength(1);
     expect(seen[0]).not.toContain('after opt-out');
     expect(curatedRows('ses-off')).toEqual([]);
     expect(existsSync(join(getRecallHome(), 'omp-loa-ses-off.pid'))).toBe(false);
-    await runLoaOmpEnd('ses-off', { extract });
+    await runLoaOmpEnd('ses-off', { auto: true, extract });
     expect(seen).toHaveLength(1);
+  });
+
+  test('a manual run writes the curated row with auto curation off', async () => {
+    setAutoCuration(false);
+    capture('ses-manual', 'manual turn', 0);
+    expect(await runLoaOmpEnd('ses-manual', { extract: content => content })).toBe(0);
+    expect(curatedRows('ses-manual')[0]?.fabric_extract).toContain('manual turn');
   });
 
   test('a row committed after load is extracted, not labeled covered unseen', async () => {
@@ -337,7 +345,7 @@ describe('recall loa omp-end', () => {
     const ready = join(home, 'ready');
     const go = join(home, 'go');
     writeFileSync(pid, '1');
-    const child = Bun.spawn([process.execPath, workerCli, 'loa', 'omp-end', sessionId], {
+    const child = Bun.spawn([process.execPath, workerCli, 'loa', 'omp-end', '--auto', sessionId], {
       env: { ...process.env, READY: ready, GO: go, HOOK: hook },
       stdout: 'pipe',
       stderr: 'pipe',
@@ -374,7 +382,7 @@ describe('recall loa omp-end', () => {
     const pid = join(getRecallHome(), `omp-loa-${sessionId}.pid`);
     const counter = join(getRecallHome(), 'counter');
     expect(exclusiveLoaLock(sessionId)).toBe(true);
-    const child = Bun.spawn([process.execPath, workerCli, 'loa', 'omp-end', sessionId], {
+    const child = Bun.spawn([process.execPath, workerCli, 'loa', 'omp-end', '--auto', sessionId], {
       env: { ...process.env, COUNTER: counter }, stdout: 'pipe', stderr: 'pipe',
     });
     try {

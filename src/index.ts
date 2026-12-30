@@ -443,8 +443,9 @@ loaCmd
 loaCmd
   .command('omp-end <sessionId>')
   .description('Write one Curated LoA for an omp lifecycle session')
-  .action(async (sessionId: string) => {
-    const code = await runLoaOmpEnd(sessionId);
+  .option('--auto', 'Background run: do nothing unless extractor.curated.auto is true')
+  .action(async (sessionId: string, options: { auto?: boolean }) => {
+    const code = await runLoaOmpEnd(sessionId, { auto: options.auto });
     closeDb();
     process.exit(code);
   });

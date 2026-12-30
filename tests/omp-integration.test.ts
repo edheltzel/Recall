@@ -549,7 +549,7 @@ describe('omp native extension', () => {
       return { unref() { unrefed = true; }, once() { return this; } };
     }) as typeof spawn);
     expect(args[0]).toBe('bun');
-    expect(args[1]).toEqual([expect.stringContaining('dist/index.js'), 'loa', 'omp-end', 'sess-x']);
+    expect(args[1]).toEqual([expect.stringContaining('dist/index.js'), 'loa', 'omp-end', '--auto', 'sess-x']);
     expect(args[2]).toEqual({ detached: true, stdio: 'ignore' });
     expect(unrefed).toBe(true);
   });
