@@ -20,6 +20,18 @@ describe('resolveExtractorConfig', () => {
     });
   });
 
+  test('automatic curation needs exactly auto: true and survives the model override', () => {
+    const auto = (value: unknown, env = {}) => {
+      const { curated } = resolveExtractorConfig({
+        fileText: JSON.stringify({ extractor: { curated: { id: 'fabric', auto: value } } }), env,
+      });
+      return curated.ok && curated.value.auto === true;
+    };
+    expect(auto(true)).toBe(true);
+    expect(auto(true, { RECALL_FABRIC_MODEL: 'other' })).toBe(true);
+    for (const value of [undefined, false, 'true', 1]) expect(auto(value)).toBe(false);
+  });
+
   test('unparseable JSON fails both paths', () => {
     const resolved = resolveExtractorConfig({ fileText: '{', env: {} });
     expect(resolved.automatic.ok).toBe(false);

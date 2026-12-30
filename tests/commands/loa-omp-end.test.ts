@@ -65,6 +65,7 @@ beforeEach(() => {
   process.env.RECALL_HOME = join(process.env.HOME!, '.agents', 'Recall');
   setupTestDb();
   mkdirSync(getRecallHome(), { recursive: true });
+  setAutoCuration(true);
 });
 
 afterEach(() => {
@@ -74,6 +75,10 @@ afterEach(() => {
   restoreHome?.();
   restoreHome = undefined;
 });
+
+function setAutoCuration(auto: boolean): void {
+  writeFileSync(join(getRecallHome(), 'config.json'), JSON.stringify({ extractor: { curated: { id: 'fabric', auto } } }));
+}
 
 function capture(sessionId: string, content: string, position: number): void {
   ingestHostTranscript({
@@ -269,6 +274,25 @@ describe('recall loa omp-end', () => {
     expect(await runLoaOmpEnd('missing', { extract: () => { called = true; return 'nope'; } })).toBe(0);
     expect(called).toBe(false);
     expect(curatedRows('missing')).toEqual([]);
+  });
+
+  test('turning auto curation off stops a running worker before its next extraction', async () => {
+    capture('ses-off', 'before opt-out', 0);
+    expect(exclusiveLoaLock('ses-off')).toBe(true);
+    const seen: string[] = [];
+    const extract = (content: string) => {
+      seen.push(content);
+      setAutoCuration(false);
+      capture('ses-off', 'after opt-out', 1);
+      return content;
+    };
+    expect(await runLoaOmpEnd('ses-off', { extract })).toBe(0);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).not.toContain('after opt-out');
+    expect(curatedRows('ses-off')).toEqual([]);
+    expect(existsSync(join(getRecallHome(), 'omp-loa-ses-off.pid'))).toBe(false);
+    await runLoaOmpEnd('ses-off', { extract });
+    expect(seen).toHaveLength(1);
   });
 
   test('a row committed after load is extracted, not labeled covered unseen', async () => {

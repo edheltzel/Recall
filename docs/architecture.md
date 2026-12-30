@@ -260,7 +260,7 @@ Automatic-capture LoA uses the Extractor cascade: default `claude-cli` (Haiku) t
 
 Optional file: `~/.agents/Recall/config.json`. Install never writes it. Missing file = the split defaults above. Unparseable JSON fails both paths. An illegal Extractor ID fails that path closed.
 
-Automatic-capture LoA may use `claude-cli` or `ollama`. Curated LoA may use `fabric` only. File selects IDs and fallback lists. `RECALL_FABRIC_MODEL` overrides curated `model`; `Recall_OLLAMA_MODEL` overrides the automatic Ollama `model`.
+Automatic-capture LoA may use `claude-cli` or `ollama`. Curated LoA may use `fabric` only. File selects IDs and fallback lists. `RECALL_FABRIC_MODEL` overrides curated `model`; `Recall_OLLAMA_MODEL` overrides the automatic Ollama `model`. `curated.auto: true` turns on [background curation for omp](OMP_INTEGRATION.md#capture-contract); it is off by default and does not affect `recall loa` or dumps.
 
 ```json
 {

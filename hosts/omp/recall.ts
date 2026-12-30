@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Database } from 'bun:sqlite';
 import type { z } from 'zod';
 import { resolveDbPath as getDbPath } from '../../hooks/lib/db-path';
+import { automaticCurationEnabled } from '../../hooks/lib/extractor-config';
 import { scrub } from '../../hooks/lib/write-safety';
 import { exclusiveLoaLock, ompCuratedSnapshotBehind, releaseLoaLock } from './loa-protocol';
 
@@ -140,6 +141,8 @@ export interface OmpExtensionContext {
   };
   sessionManager: {
     getSessionId: () => string;
+    /** Absent file: the session runs with `--no-session`. */
+    getSessionFile?: () => string | undefined;
     getBranch: (fromId?: string) => unknown[];
   };
 }
@@ -371,6 +374,10 @@ export function curatedSnapshotBehind(sessionId: string): boolean {
   }
 }
 
+function curationDue(sessionId: string): boolean {
+  return automaticCurationEnabled() && curatedSnapshotBehind(sessionId);
+}
+
 export function spawnLoaOmpEnd(
   sessionId: string,
   launch: typeof spawn = spawn,
@@ -392,7 +399,7 @@ export async function captureOmpSessionStop(
   ctx: OmpExtensionContext,
   pi?: OmpExtensionAPI,
   runChild: RunBoundedChild = runBoundedChild,
-  curatedAhead: (sessionId: string) => boolean = curatedSnapshotBehind,
+  curatedAhead: (sessionId: string) => boolean = curationDue,
   acquireLock: (sessionId: string) => boolean = exclusiveLoaLock,
   spawnDetached: (sessionId: string) => void = spawnLoaOmpEnd,
   launch: typeof spawn = spawn,
@@ -402,6 +409,9 @@ export async function captureOmpSessionStop(
       warn(ctx, pi, 'Recall omp capture cancelled');
       return;
     }
+
+    // `--no-session`: the caller asked not to keep this chat. Paseo runs its title and commit-message jobs this way.
+    if (ctx.sessionManager.getSessionFile && !ctx.sessionManager.getSessionFile()) return;
 
     const sessionId = ctx.sessionManager.getSessionId();
     const entries = ctx.sessionManager.getBranch();
