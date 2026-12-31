@@ -14,12 +14,24 @@ note in the 0.9.0 entry.
 
 ### Added
 - **TELOS interview**: the user-invoked `do-recall-telos` skill fills mission, goals, problems, strategies and challenges one question at a time, and later runs check in on what is stored. New `recall telos add` and `recall telos update` write without overwriting existing codes, and `recall telos list --json` returns every matching row. (#354)
+- **Obsidian export**: recent learnings (#358) and TELOS entries (#359) can be exported to a chosen Obsidian folder.
+- **Cursor skills**: install puts Recall skills into Cursor's skill home. (#357)
+- **Empryo setup**: install can set up Empryo without migrating the database. (#362)
+- **Site**: the homepage header shows memory retrieval. (#361)
 
 ### Changed
 - **TELOS import**: `recall telos import` now needs `--dir <path>` and only adds codes that are not already stored. Recall no longer finds PAI or LifeOS TELOS folders on its own; to migrate, pass one with `recall telos import --dir <path> --yes`. (#354)
+- **Message search speed**: when the full generation and host-ingest schema is present, search reads messages directly instead of through the `published_messages` view, with identical results. On a 40k-message fixture a search dropped from about 27 ms to under 1 ms. Databases with an interrupted upgrade keep the view. (#371)
+- **omp background curation** is now opt-in and skips unsaved chats. (#369)
 
 ### Removed
 - **`RecallTelosSync.ts`**: the TELOS auto-sync SessionStart hook is gone. Install and update remove only Recall's own registration; the script stays until uninstall so any alias you added keeps working. (#354, #253)
+
+### Fixed
+- **omp**: a manual `recall loa omp-end` runs even when background curation is off (#370), and skill launches keep the submitted prompt (#368).
+- **Pi**: only one Recall package stays registered, and only Pi-native MCP keys are written. (#367)
+- **Empryo capture** keeps replies and extracts session knowledge. (#365)
+- **TUI**: writes are blocked when the confirmation is wider than the terminal. (#360)
 
 ### Security
 - **TELOS scrubbing**: TELOS add, update and import go through the same secret scrub as other explicit writes. (#354)
