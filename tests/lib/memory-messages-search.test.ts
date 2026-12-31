@@ -248,7 +248,7 @@ function seedActiveGeneration(opts: {
   const now = '2026-06-01T12:00:00.000Z';
   const source = opts.source ?? 'codex';
   db.prepare(`
-    INSERT INTO sessions (session_id, started_at, source)
+    INSERT OR IGNORE INTO sessions (session_id, started_at, source)
     VALUES (?, ?, ?)
   `).run(opts.sessionId, now, source);
   db.prepare(`
@@ -404,6 +404,61 @@ describe('identical results vs the published_messages query', () => {
     });
     const results = expectSearchMatchesView('activegenxyz');
     expect(results.map(row => row.content)).toEqual(['activegenxyz current frame']);
+  });
+
+  test('an active generation hides the physical stale content for that id', () => {
+    createSession({ session_id: 'overlay-sess', started_at: '2026-06-01T00:00:00.000Z' });
+    const id = addMessage({
+      session_id: 'overlay-sess',
+      timestamp: '2026-06-01T00:00:01.000Z',
+      role: 'user',
+      content: 'oldstaleword physical frame',
+    });
+    seedActiveGeneration({
+      sessionId: 'overlay-sess',
+      generationId: 'gen:overlay',
+      messageId: id,
+      content: 'newcurrentword current frame',
+    });
+
+    const stale = search('oldstaleword', { table: 'messages' });
+    expect(stale).toEqual([]);
+
+    const current = search('newcurrentword', { table: 'messages' });
+    expect(current.map(row => ({ id: row.id, content: row.content }))).toEqual([
+      { id, content: 'newcurrentword current frame' },
+    ]);
+  });
+
+  test('a message referenced only by a superseded generation stays searchable', () => {
+    createSession({ session_id: 'superseded-sess', started_at: '2026-06-01T00:00:00.000Z' });
+    const id = insertHostMessage({
+      sessionId: 'superseded-sess',
+      content: 'supersededxyz still published',
+      hostIngestToken: 'gen:superseded',
+    });
+    const db = getDb();
+    db.prepare(`
+      INSERT INTO host_ingest_messages (source, session_id, message_key, message_id)
+      VALUES ('codex', 'superseded-sess', 'native:1', ?)
+    `).run(id);
+    db.prepare(`
+      INSERT INTO host_ingest_generations
+        (generation_id, source, session_id, created_at, status, ready, fts_ready, message_count)
+      VALUES ('gen:superseded', 'codex', 'superseded-sess', '2026-06-01T12:00:00.000Z', 'superseded', 1, 1, 1)
+    `).run();
+    db.prepare(`
+      INSERT INTO host_ingest_generation_messages (
+        generation_id, ordinal, source, session_id, message_key, message_id,
+        timestamp, role, content, provenance, source_position, fts_pending
+      ) VALUES ('gen:superseded', 1, 'codex', 'superseded-sess', 'native:1', ?,
+        '2026-06-01T12:00:00.000Z', 'user', 'supersededxyz still published', 'verbatim', 0, 0)
+    `).run(id);
+
+    const results = search('supersededxyz', { table: 'messages' });
+    expect(results.map(row => ({ id: row.id, content: row.content }))).toEqual([
+      { id, content: 'supersededxyz still published' },
+    ]);
   });
 
   test('retired generation messages match the view-based search', () => {
