@@ -8,6 +8,8 @@
 //
 // The measured paths, using the REAL production primitives:
 //   - fts          — `search()` (src/lib/memory.ts): the FTS5 keyword path.
+//   - fts_published_view — FTS joined to the published_messages view (old path).
+//   - fts_messages_join  — FTS joined to messages with publication predicates.
 //   - vector       — the brute-force semantic scan inside `hybridSearch`
 //                    (src/mcp-server.ts): SELECT every embedding, decode each
 //                    BLOB, `cosineSimilarity` in a JS loop, sort, slice. This
@@ -196,6 +198,50 @@ function ftsPath(query: FixtureQuery): void {
   }
 }
 
+/** Old messages-search first query: FTS joined to the published_messages view. */
+function ftsPublishedViewPath(db: Database, query: FixtureQuery): void {
+  const params: Array<string | number> = [query.text];
+  if (query.project) params.push(query.project);
+  params.push(LIMIT);
+  db.query(`
+    SELECT m.id, m.content, m.project, m.timestamp as created_at, m.provenance, f.rank
+    FROM messages_fts f
+    JOIN published_messages m ON m.id = f.rowid
+    WHERE messages_fts MATCH ?
+    ${query.project ? 'AND m.project = ?' : ''}
+    ORDER BY f.rank
+    LIMIT ?
+  `).all(...params);
+}
+
+/** Rewritten messages-search first query: FTS joined to messages. */
+function ftsMessagesJoinPath(db: Database, query: FixtureQuery): void {
+  const params: Array<string | number> = [query.text];
+  if (query.project) params.push(query.project);
+  params.push(LIMIT);
+  db.query(`
+    SELECT m.id, m.content, m.project, m.timestamp as created_at, m.provenance, f.rank
+    FROM messages_fts f
+    JOIN messages m ON m.id = f.rowid
+    WHERE messages_fts MATCH ?
+    AND (m.host_ingest_token IS NULL OR EXISTS (
+      SELECT 1 FROM host_ingest_messages AS stored WHERE stored.message_id = m.id
+    ))
+    AND NOT EXISTS (
+      SELECT 1
+      FROM host_ingest_generation_messages AS generated
+      JOIN host_ingest_state AS state
+        ON state.active_generation = generated.generation_id
+       AND state.source = generated.source
+       AND state.session_id = generated.session_id
+      WHERE generated.message_id = m.id
+    )
+    ${query.project ? 'AND m.project = ?' : ''}
+    ORDER BY f.rank
+    LIMIT ?
+  `).all(...params);
+}
+
 /** Full hybridSearch fusion (`hybridSearch` in mcp-server.ts), minus the Ollama
  *  embed/availability calls: FTS + semantic hits + RRF + vec-only resolution. */
 function hybridPath(db: Database, query: FixtureQuery, queryVec: number[], semanticPath: SemanticSearchPath = vectorScan): void {
@@ -279,6 +325,8 @@ export async function runSuiteF(options: SuiteFOptions = {}): Promise<SuiteResul
       );
 
       const ftsLat: number[] = [];
+      const ftsPublishedViewLat: number[] = [];
+      const ftsMessagesJoinLat: number[] = [];
       const vecLat: number[] = [];
       const vecIndexLat: number[] = [];
       const hybridLat: number[] = [];
@@ -296,6 +344,8 @@ export async function runSuiteF(options: SuiteFOptions = {}): Promise<SuiteResul
         for (const q of spec.queries) {
           const qv = queryVectors.get(q.id)!;
           measure(null, () => ftsPath(q));
+          measure(null, () => ftsPublishedViewPath(db, q));
+          measure(null, () => ftsMessagesJoinPath(db, q));
           measure(null, () => vectorScan(db, qv));
           if (vecReady) measure(null, () => vecIndexPath(db, qv));
           measure(null, () => hybridPath(db, q, qv));
@@ -307,6 +357,8 @@ export async function runSuiteF(options: SuiteFOptions = {}): Promise<SuiteResul
         for (const q of spec.queries) {
           const qv = queryVectors.get(q.id)!;
           measure(ftsLat, () => ftsPath(q));
+          measure(ftsPublishedViewLat, () => ftsPublishedViewPath(db, q));
+          measure(ftsMessagesJoinLat, () => ftsMessagesJoinPath(db, q));
           measure(vecLat, () => vectorScan(db, qv));
           if (vecReady) measure(vecIndexLat, () => vecIndexPath(db, qv));
           measure(hybridLat, () => hybridPath(db, q, qv));
@@ -319,6 +371,10 @@ export async function runSuiteF(options: SuiteFOptions = {}): Promise<SuiteResul
       samples.push({ name: 'embeddings_indexed', value: indexed, unit: 'count', scope });
       samples.push({ name: 'fts_latency_p50_ms', value: round(percentile(ftsLat, 50), 3), unit: 'ms', scope });
       samples.push({ name: 'fts_latency_p95_ms', value: round(percentile(ftsLat, 95), 3), unit: 'ms', scope });
+      samples.push({ name: 'fts_published_view_latency_p50_ms', value: round(percentile(ftsPublishedViewLat, 50), 3), unit: 'ms', scope });
+      samples.push({ name: 'fts_published_view_latency_p95_ms', value: round(percentile(ftsPublishedViewLat, 95), 3), unit: 'ms', scope });
+      samples.push({ name: 'fts_messages_join_latency_p50_ms', value: round(percentile(ftsMessagesJoinLat, 50), 3), unit: 'ms', scope });
+      samples.push({ name: 'fts_messages_join_latency_p95_ms', value: round(percentile(ftsMessagesJoinLat, 95), 3), unit: 'ms', scope });
       samples.push({ name: 'vec_latency_p50_ms', value: round(percentile(vecLat, 50), 3), unit: 'ms', scope });
       samples.push({ name: 'vec_latency_p95_ms', value: round(percentile(vecLat, 95), 3), unit: 'ms', scope });
       if (vecReady) {
@@ -358,7 +414,7 @@ export async function runSuiteF(options: SuiteFOptions = {}): Promise<SuiteResul
     suite: 'F',
     name: 'Search latency',
     description:
-      `Measures search latency (p50/p95) for the FTS5 keyword, brute-force vector, brute-force hybrid (RRF), ` +
+      `Measures search latency (p50/p95) for the FTS5 keyword path, published_messages vs messages JOIN, brute-force vector, brute-force hybrid (RRF), ` +
       `and sqlite-vec indexed KNN vector/hybrid paths against seeded synthetic corpora (sizes: ${sizes.join(', ')}; seed: ${seed}). ` +
       `Establishes the A0 baseline (#147) for the Search-Performance epic (#146) so the sqlite-vec index (#148) and A1–A4 caches ` +
       `can be verified before/after without confusing brute-force hybrid with the indexed SLO path.`,
@@ -379,6 +435,7 @@ export async function runSuiteF(options: SuiteFOptions = {}): Promise<SuiteResul
           ]),
       `The Ollama embed(query) network call is intentionally EXCLUDED — production hybrid latency additionally pays it per query. This suite isolates the in-process scan/fusion cost so before/after deltas reflect the index change, not embedding-service variance.`,
       `Absolute milliseconds are machine- and load-dependent and do NOT transfer across hosts; the harness (corpus, query set, sizes, synthetic vectors) is deterministic, so compare distributions only against runs of this same suite on the same machine.`,
+      `fts_published_view_latency_* is FTS joined to the published_messages view; fts_messages_join_latency_* is FTS joined to messages with the publication and active-generation predicates. Both are measurements only — no pass/fail millisecond gate.`,
       `Epic SLO (for reference, not gated here): ≤10 ms ideal / ≤50 ms acceptable per query. No pass/fail threshold — baseline-first; re-run post-fix to confirm.`,
       `Default sizes are kept small so the run finishes fast; set RECALL_BENCH_F_SIZES=1000,10000,100000 for the full growth curve.`,
     ],
