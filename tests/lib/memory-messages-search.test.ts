@@ -1,16 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { readFileSync } from 'fs';
-import { join } from 'path';
 import { ensurePublishedMessageViews, getDb } from '../../src/db/connection';
 import { notMarkedDuplicateSql } from '../../src/lib/dedup';
-import {
-  countActiveLifecycleGenerations,
-  getLifecycleSearchCapabilities,
-  repairLifecycleSearchIndex,
-} from '../../src/lib/lifecycle-search';
+import { getLifecycleSearchCapabilities } from '../../src/lib/lifecycle-search';
 import {
   addMessage,
-  addMessagesBatch,
   createSession,
   getLastSearchErrors,
   search,
@@ -36,53 +29,9 @@ type RankedSearchRow = {
   rank: number;
 };
 
-type MessagesJoin = 'messages' | 'published_messages';
-
 function duplicateFilter(options: MemorySearchOptions | undefined, idExpr: string): string {
   if (options?.includeDuplicates) return '';
   return `AND ${notMarkedDuplicateSql(`'messages'`, idExpr)}`;
-}
-
-function generationExcludeSql(): string {
-  return `AND NOT EXISTS (
-    SELECT 1
-    FROM host_ingest_generation_messages AS generated
-    JOIN host_ingest_state AS state
-      ON state.active_generation = generated.generation_id
-     AND state.source = generated.source
-     AND state.session_id = generated.session_id
-    WHERE generated.message_id = m.id
-  )`;
-}
-
-function publishedHostFilterSql(): string {
-  return `AND (m.host_ingest_token IS NULL OR EXISTS (
-    SELECT 1 FROM host_ingest_messages AS stored WHERE stored.message_id = m.id
-  ))`;
-}
-
-/** Old production first-query (JOIN published_messages) vs the rewrite (JOIN messages). */
-function messagesFirstQuerySql(
-  join: MessagesJoin,
-  generationStorageAvailable: boolean,
-  options?: MemorySearchOptions,
-): string {
-  const joinFilter = join === 'messages' && generationStorageAvailable
-    ? publishedHostFilterSql()
-    : '';
-  const generationFilter = generationStorageAvailable ? generationExcludeSql() : '';
-  return `
-    SELECT m.id, m.content, m.project, m.timestamp as created_at, m.provenance, f.rank
-    FROM messages_fts f
-    JOIN ${join} m ON m.id = f.rowid
-    WHERE messages_fts MATCH ?
-    ${joinFilter}
-    ${generationFilter}
-    ${duplicateFilter(options, 'm.id')}
-    ${options?.project ? 'AND m.project = ?' : ''}
-    ORDER BY f.rank
-    LIMIT ?
-  `;
 }
 
 function asSearchResult(row: RankedSearchRow): SearchResult {
@@ -97,96 +46,6 @@ function asSearchResult(row: RankedSearchRow): SearchResult {
   };
 }
 
-function fuseMessageSearchGroups(groups: RankedSearchRow[][]): SearchResult[] {
-  const populated = groups.filter(group => group.length > 0);
-  if (populated.length <= 1) {
-    return (populated[0] ?? []).map(asSearchResult);
-  }
-  const scores = new Map<number, number>();
-  const rows = new Map<number, RankedSearchRow>();
-  for (const group of populated) {
-    group.forEach((row, index) => {
-      rows.set(row.id, row);
-      scores.set(row.id, (scores.get(row.id) ?? 0) + 1 / (60 + index + 1));
-    });
-  }
-  const ranked = [...rows.values()].sort((left, right) =>
-    (scores.get(right.id) ?? 0) - (scores.get(left.id) ?? 0) ||
-    right.created_at.localeCompare(left.created_at) || left.id - right.id
-  );
-  const rawRanks = ranked.map(row => row.rank).sort((left, right) => left - right);
-  const best = rawRanks[0] ?? -Number.EPSILON;
-  const worst = rawRanks.at(-1) ?? best;
-  return ranked.map((row, index) => ({
-    ...asSearchResult(row),
-    rank: ranked.length === 1
-      ? best
-      : best + ((worst - best) * index) / (ranked.length - 1),
-  }));
-}
-
-function runFirstQuery(
-  join: MessagesJoin,
-  query: string,
-  options: MemorySearchOptions | undefined,
-  generationStorageAvailable: boolean,
-): RankedSearchRow[] {
-  const db = getDb();
-  const sql = messagesFirstQuerySql(join, generationStorageAvailable, options);
-  const params: Array<string | number> = [query];
-  if (options?.project) params.push(options.project);
-  params.push(options?.limit || 20);
-  return db.query(sql).all(...params) as RankedSearchRow[];
-}
-
-function runGenerationQuery(query: string, options?: MemorySearchOptions): RankedSearchRow[] {
-  const db = getDb();
-  const params: Array<string | number> = [query];
-  if (options?.project) params.push(options.project);
-  params.push(options?.limit || 20);
-  return db.prepare(`
-    SELECT generated.message_id AS id, generated.content, generated.project,
-      generated.timestamp AS created_at, generated.provenance, f.rank
-    FROM host_ingest_generation_messages_fts AS f
-    JOIN host_ingest_generation_messages AS generated
-      ON generated.message_id = f.rowid
-    JOIN host_ingest_generations AS generation
-      ON generation.generation_id = generated.generation_id
-     AND generation.status = 'active'
-     AND generation.fts_ready = 1
-    JOIN host_ingest_state AS state
-      ON state.active_generation = generated.generation_id
-     AND state.source = generated.source
-     AND state.session_id = generated.session_id
-    WHERE host_ingest_generation_messages_fts MATCH ?
-      AND generated.message_id IS NOT NULL
-      AND (generated.source NOT IN ('grok', 'omp') OR generated.source_position IS NOT NULL)
-      ${duplicateFilter(options, 'generated.message_id')}
-      ${options?.project ? 'AND generated.project = ?' : ''}
-    ORDER BY f.rank LIMIT ?
-  `).all(...params) as RankedSearchRow[];
-}
-
-/** Replicates search()'s messages branch against a chosen JOIN table. */
-function searchMessagesViaJoin(join: MessagesJoin, query: string, options?: MemorySearchOptions): SearchResult[] {
-  const db = getDb();
-  const capabilities = getLifecycleSearchCapabilities(db);
-  const groups: RankedSearchRow[][] = [
-    runFirstQuery(join, query, options, capabilities.storage),
-  ];
-  let activeGeneration = false;
-  if (capabilities.storage) {
-    repairLifecycleSearchIndex(db, { project: options?.project, maxPages: 1 });
-    activeGeneration = countActiveLifecycleGenerations(db, options?.project) > 0;
-  }
-  if (activeGeneration && capabilities.fts && capabilities.readiness) {
-    groups.push(runGenerationQuery(query, options));
-  }
-  const results = fuseMessageSearchGroups(groups);
-  results.sort((a, b) => (a.rank || 0) - (b.rank || 0));
-  return results.slice(0, options?.limit || 20);
-}
-
 function snapshot(results: SearchResult[]) {
   return results.map(row => ({
     table: row.table,
@@ -199,14 +58,63 @@ function snapshot(results: SearchResult[]) {
   }));
 }
 
+/** Independent reference: FTS joined to the published_messages view, not a copy of search(). */
+function searchPublishedMessagesView(query: string, options?: MemorySearchOptions): SearchResult[] {
+  const params: Array<string | number> = [query];
+  if (options?.project) params.push(options.project);
+  params.push(options?.limit || 20);
+  const rows = getDb().query(`
+    SELECT m.id, m.content, m.project, m.timestamp as created_at, m.provenance, f.rank
+    FROM messages_fts f
+    JOIN published_messages m ON m.id = f.rowid
+    WHERE messages_fts MATCH ?
+    ${duplicateFilter(options, 'm.id')}
+    ${options?.project ? 'AND m.project = ?' : ''}
+    ORDER BY f.rank
+    LIMIT ?
+  `).all(...params) as RankedSearchRow[];
+  return rows.map(asSearchResult);
+}
+
 function expectSearchMatchesView(query: string, options?: MemorySearchOptions): SearchResult[] {
   const viaSearch = search(query, { table: 'messages', ...options });
-  const viaView = searchMessagesViaJoin('published_messages', query, options);
-  expect(snapshot(viaSearch)).toEqual(snapshot(viaView));
-  expect(snapshot(viaSearch)).toEqual(snapshot(
-    searchMessagesViaJoin('messages', query, options),
-  ));
+  expect(snapshot(viaSearch)).toEqual(snapshot(searchPublishedMessagesView(query, options)));
   return viaSearch;
+}
+
+type CapturedQuery = { sql: string; params: unknown[] };
+
+function captureMessagesJoinSql(run: () => void): CapturedQuery {
+  const db = getDb();
+  const originalQuery = db.query.bind(db);
+  let captured: CapturedQuery | undefined;
+  db.query = ((sql: string) => {
+    const stmt = originalQuery(sql);
+    if (
+      typeof sql === 'string'
+      && sql.includes('messages_fts')
+      && /JOIN\s+\S+\s+m ON m\.id = f\.rowid/i.test(sql)
+    ) {
+      const originalAll = stmt.all.bind(stmt);
+      stmt.all = ((...args: unknown[]) => {
+        captured = { sql, params: args };
+        return originalAll(...args);
+      }) as typeof stmt.all;
+    }
+    return stmt;
+  }) as typeof db.query;
+  try {
+    run();
+  } finally {
+    db.query = originalQuery;
+  }
+  if (!captured) throw new Error('search() did not run a messages_fts JOIN query');
+  return captured;
+}
+
+function explainQueryPlan(sql: string, params: unknown[]): string {
+  const plan = getDb().prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params) as Array<{ detail: string }>;
+  return plan.map(row => row.detail).join('\n');
 }
 
 function insertHostMessage(opts: {
@@ -306,28 +214,29 @@ function stripGenerationStorage(): void {
   ensurePublishedMessageViews(db);
 }
 
-function messagesCaseSql(): string {
-  const src = readFileSync(join(import.meta.dir, '../../src/lib/memory.ts'), 'utf8');
-  const match = src.match(/case 'messages':([\s\S]*?)\n\s*break;/);
-  if (!match) throw new Error('could not find case \'messages\' in src/lib/memory.ts');
-  return match[1];
-}
+describe('messages search query plan', () => {
+  test('search() seeks messages by primary key and never scans published_messages', () => {
+    createSession({ session_id: 'plan-sess', started_at: '2026-06-01T00:00:00.000Z' });
+    addMessage({
+      session_id: 'plan-sess',
+      timestamp: '2026-06-01T00:00:01.000Z',
+      role: 'user',
+      content: 'planwordxyz deploy the cluster',
+    });
 
-describe('messages search SQL shape', () => {
-  test('joins messages when generation storage exists, published_messages otherwise', () => {
-    const block = messagesCaseSql();
-    const ternary = /JOIN \$\{directMessagesJoin \? ['"]messages['"] : ['"]published_messages['"]\} m ON m\.id = f\.rowid/;
-    const directMessages = /JOIN messages m ON m\.id = f\.rowid/.test(block);
-    const directPublished = /JOIN published_messages m ON m\.id = f\.rowid/.test(block);
-    expect(ternary.test(block) || (directMessages && directPublished)).toBe(true);
-    expect(block).toContain('directMessagesJoin');
-    expect(block).toContain('generationStorageAvailable');
-    expect(block).toContain('m.host_ingest_token IS NULL');
-    expect(block).toContain('host_ingest_messages');
+    const captured = captureMessagesJoinSql(() => {
+      search('planwordxyz', { table: 'messages' });
+    });
+    expect(captured.sql).toMatch(/JOIN\s+messages\s+m ON m\.id = f\.rowid/);
+    expect(captured.sql).not.toMatch(/published_messages/);
+
+    const plan = explainQueryPlan(captured.sql, captured.params);
+    expect(plan).toMatch(/SEARCH m USING INTEGER PRIMARY KEY \(rowid=\?\)/);
+    expect(plan.toLowerCase()).not.toContain('published_messages');
   });
 });
 
-describe('identical results vs the published_messages query', () => {
+describe('identical results vs the published_messages view', () => {
   test('plain messages keep the same rows and order', () => {
     createSession({ session_id: 'plain-sess', started_at: '2026-06-01T00:00:00.000Z', project: 'alpha' });
     addMessage({
@@ -395,14 +304,14 @@ describe('identical results vs the published_messages query', () => {
     expect(results.some(row => row.content.includes('unpublished'))).toBe(false);
   });
 
-  test('active generation messages match the view-based search', () => {
+  test('active generation messages are returned from generation content', () => {
     seedActiveGeneration({
       sessionId: 'active-gen-sess',
       generationId: 'gen:active',
       messageId: 91001,
       content: 'activegenxyz current frame',
     });
-    const results = expectSearchMatchesView('activegenxyz');
+    const results = search('activegenxyz', { table: 'messages' });
     expect(results.map(row => row.content)).toEqual(['activegenxyz current frame']);
   });
 
@@ -461,7 +370,7 @@ describe('identical results vs the published_messages query', () => {
     ]);
   });
 
-  test('retired generation messages match the view-based search', () => {
+  test('retired generation messages stay searchable beside an unrelated active generation', () => {
     createSession({ session_id: 'retired-gen-sess', started_at: '2026-06-01T00:00:00.000Z' });
     const retiredId = insertHostMessage({
       sessionId: 'retired-gen-sess',
@@ -478,7 +387,7 @@ describe('identical results vs the published_messages query', () => {
       messageId: 91002,
       content: 'retiredgenxyz second frame',
     });
-    const results = expectSearchMatchesView('retiredgenxyz');
+    const results = search('retiredgenxyz', { table: 'messages' });
     expect(results.map(row => row.content).sort()).toEqual([
       'retiredgenxyz first frame',
       'retiredgenxyz second frame',
@@ -530,6 +439,11 @@ describe('interrupted upgrade missing host_ingest_token', () => {
       SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'host_ingest_messages'
     `).get()).toBeDefined();
 
+    const captured = captureMessagesJoinSql(() => {
+      search('partialupgradexyz', { table: 'messages' });
+    });
+    expect(captured.sql).toMatch(/JOIN\s+published_messages\s+m ON m\.id = f\.rowid/);
+
     const results = search('partialupgradexyz', { table: 'messages' });
     expect(results.map(row => row.content)).toEqual([
       'partialupgradexyz kept on interrupted schema',
@@ -555,83 +469,16 @@ describe('older databases without generation storage', () => {
 
     stripGenerationStorage();
     expect(getLifecycleSearchCapabilities(getDb()).storage).toBe(false);
+    expect(getLifecycleSearchCapabilities(getDb()).directMessagesJoin).toBe(false);
+
+    const captured = captureMessagesJoinSql(() => {
+      search('legacysearchxyz', { table: 'messages' });
+    });
+    expect(captured.sql).toMatch(/JOIN\s+published_messages\s+m ON m\.id = f\.rowid/);
+    explainQueryPlan(captured.sql, captured.params);
 
     const viaSearch = search('legacysearchxyz', { table: 'messages' });
-    const viaOriginal = searchMessagesViaJoin('published_messages', 'legacysearchxyz');
-    expect(snapshot(viaSearch)).toEqual(snapshot(viaOriginal));
+    expect(snapshot(viaSearch)).toEqual(snapshot(searchPublishedMessagesView('legacysearchxyz')));
     expect(viaSearch.map(row => row.content)).toEqual(['legacysearchxyz kept message']);
   });
-});
-
-describe('messages search speed', () => {
-  // 40k rows reproduced ~23ms through published_messages vs ~0.24ms JOIN messages
-  // on this runner. 10× rewritten-query overhead + 10ms slack is well above the
-  // rewritten path (and search()'s JS/repair work) but below the view-backed
-  // search (~25ms here, 323ms on the scout's production DB). The bound must fail
-  // before the rewrite: search() still JOINs the view.
-  const CORPUS = 40_000;
-  const VIEW_VS_REWRITTEN_MIN = 10;
-  const SEARCH_OVERHEAD_MULT = 10;
-  const SEARCH_OVERHEAD_SLACK_MS = 10;
-
-  function median(values: number[]): number {
-    const sorted = [...values].sort((a, b) => a - b);
-    return sorted[Math.floor(sorted.length / 2)]!;
-  }
-
-  function timeMedianMs(fn: () => void, repeats = 7): number {
-    fn();
-    const samples: number[] = [];
-    for (let i = 0; i < repeats; i++) {
-      const start = performance.now();
-      fn();
-      samples.push(performance.now() - start);
-    }
-    return median(samples);
-  }
-
-  test('search() tracks the rewritten query, not the published_messages view', () => {
-    createSession({ session_id: 'speed-sess', started_at: '2026-06-01T00:00:00.000Z', project: 'speed' });
-    const timestamp = '2026-06-01T00:00:00.000Z';
-    const batch = Array.from({ length: CORPUS }, (_, index) => ({
-      session_id: 'speed-sess',
-      timestamp,
-      role: 'user' as const,
-      content: index % 200 === 0
-        ? `speedneedlexyz filler ${index}`
-        : `ordinary filler text ${index} lorem ipsum`,
-      project: 'speed',
-    }));
-    addMessagesBatch(batch);
-
-    const options: MemorySearchOptions = { table: 'messages', limit: 20 };
-    const viewSql = messagesFirstQuerySql('published_messages', true, options);
-    const rewrittenSql = messagesFirstQuerySql('messages', true, options);
-    const db = getDb();
-    const viewStmt = db.query(viewSql);
-    const rewrittenStmt = db.query(rewrittenSql);
-
-    const viewMedian = timeMedianMs(() => {
-      viewStmt.all('speedneedlexyz', 20);
-    });
-    const rewrittenMedian = timeMedianMs(() => {
-      rewrittenStmt.all('speedneedlexyz', 20);
-    });
-    const searchMedian = timeMedianMs(() => {
-      search('speedneedlexyz', options);
-    });
-
-    console.log(
-      `messages search speed: view ${viewMedian.toFixed(2)}ms, ` +
-      `rewritten ${rewrittenMedian.toFixed(2)}ms, search() ${searchMedian.toFixed(2)}ms ` +
-      `(corpus ${CORPUS}; require search <= rewritten*${SEARCH_OVERHEAD_MULT}+${SEARCH_OVERHEAD_SLACK_MS}ms; ` +
-      `view >= rewritten*${VIEW_VS_REWRITTEN_MIN})`,
-    );
-
-    expect(rewrittenMedian).toBeGreaterThan(0);
-    expect(viewMedian).toBeGreaterThanOrEqual(rewrittenMedian * VIEW_VS_REWRITTEN_MIN);
-    expect(searchMedian).toBeLessThanOrEqual(
-      rewrittenMedian * SEARCH_OVERHEAD_MULT + SEARCH_OVERHEAD_SLACK_MS,
-    );
-  }, 60_000);
 });
