@@ -12,6 +12,7 @@ import {
   addMessage,
   addMessagesBatch,
   createSession,
+  getLastSearchErrors,
   search,
   type MemorySearchOptions,
 } from '../../src/lib/memory';
@@ -275,6 +276,19 @@ function seedActiveGeneration(opts: {
   `).run(opts.messageId, opts.content, opts.generationId);
 }
 
+function stripHostIngestTokenColumn(): void {
+  const db = getDb();
+  db.exec(`
+    DROP INDEX IF EXISTS idx_messages_host_ingest_token;
+    DROP VIEW IF EXISTS temp.published_messages;
+    DROP VIEW IF EXISTS temp.active_host_ingest_messages;
+    DROP VIEW IF EXISTS main.published_messages;
+    DROP VIEW IF EXISTS main.active_host_ingest_messages;
+    ALTER TABLE messages DROP COLUMN host_ingest_token;
+  `);
+  ensurePublishedMessageViews(db);
+}
+
 function stripGenerationStorage(): void {
   const db = getDb();
   db.exec(`
@@ -436,6 +450,33 @@ describe('identical results vs the published_messages query', () => {
 
     const shown = expectSearchMatchesView('dupsearchxyz', { includeDuplicates: true });
     expect(shown.map(row => row.id).sort()).toEqual([survivor, duplicate].sort());
+  });
+});
+
+describe('interrupted upgrade missing host_ingest_token', () => {
+  test('search() returns the legacy message and records no error', () => {
+    createSession({ session_id: 'partial-sess', started_at: '2026-06-01T00:00:00.000Z' });
+    addMessage({
+      session_id: 'partial-sess',
+      timestamp: '2026-06-01T00:00:01.000Z',
+      role: 'user',
+      content: 'partialupgradexyz kept on interrupted schema',
+    });
+
+    stripHostIngestTokenColumn();
+    const db = getDb();
+    expect(getLifecycleSearchCapabilities(db).storage).toBe(true);
+    const columns = db.prepare('PRAGMA table_info(messages)').all() as Array<{ name: string }>;
+    expect(columns.some(column => column.name === 'host_ingest_token')).toBe(false);
+    expect(db.prepare(`
+      SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'host_ingest_messages'
+    `).get()).toBeDefined();
+
+    const results = search('partialupgradexyz', { table: 'messages' });
+    expect(results.map(row => row.content)).toEqual([
+      'partialupgradexyz kept on interrupted schema',
+    ]);
+    expect(getLastSearchErrors()).toEqual([]);
   });
 });
 
