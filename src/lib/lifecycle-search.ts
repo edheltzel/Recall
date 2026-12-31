@@ -14,6 +14,8 @@ export interface LifecycleSearchCapabilities {
   storage: boolean;
   fts: boolean;
   readiness: boolean;
+  /** Direct JOIN messages is only safe when publication columns exist. */
+  directMessagesJoin: boolean;
 }
 
 interface LifecycleSearchRepairOptions {
@@ -44,11 +46,21 @@ function generationReadinessAvailable(db: Database): boolean {
   `).all() as Array<{ name: string }>).some(column => column.name === 'fts_ready');
 }
 
+function hostIngestPublicationAvailable(db: Database): boolean {
+  if (!tableExists(db, 'host_ingest_messages')) return false;
+  const messageColumns = db.prepare('PRAGMA table_info(messages)').all() as Array<{ name: string }>;
+  const hostColumns = db.prepare('PRAGMA table_info(host_ingest_messages)').all() as Array<{ name: string }>;
+  return messageColumns.some(column => column.name === 'host_ingest_token')
+    && hostColumns.some(column => column.name === 'message_id');
+}
+
 export function getLifecycleSearchCapabilities(db: Database): LifecycleSearchCapabilities {
+  const storage = lifecycleStorageAvailable(db);
   return {
-    storage: lifecycleStorageAvailable(db),
+    storage,
     fts: lifecycleFtsAvailable(db),
     readiness: generationReadinessAvailable(db),
+    directMessagesJoin: storage && hostIngestPublicationAvailable(db),
   };
 }
 

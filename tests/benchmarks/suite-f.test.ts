@@ -50,7 +50,7 @@ describe('syntheticVector', () => {
 });
 
 describe('Suite F — runSuiteF report generation', () => {
-  const BRUTE_FORCE_LATENCY_PATHS = ['fts', 'vec', 'hybrid'] as const;
+  const BRUTE_FORCE_LATENCY_PATHS = ['fts', 'fts_published_view', 'fts_messages_join', 'vec', 'hybrid'] as const;
   const INDEX_LATENCY_PATHS = ['vec_index', 'hybrid_index'] as const;
 
   test('returns the documented latency metric set per corpus size', async () => {

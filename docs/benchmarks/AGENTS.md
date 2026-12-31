@@ -19,6 +19,7 @@ Measures how efficiently Recall delivers wake-up memory context, driven by `reca
 
 - Methodology lives in `README.md` — read it before interpreting results or editing a suite, and keep it current.
 - `baselines/` are locked reference runs. Do not overwrite a baseline without an explicit decision; new runs land in `results/`.
+- Suite F records wall-clock search latency, including `published_messages` vs `messages` JOIN. It never gates on a millisecond floor; required tests use query-plan assertions instead.
 
 ## Work Guidance
 
