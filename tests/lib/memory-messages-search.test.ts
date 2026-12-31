@@ -316,10 +316,11 @@ function messagesCaseSql(): string {
 describe('messages search SQL shape', () => {
   test('joins messages when generation storage exists, published_messages otherwise', () => {
     const block = messagesCaseSql();
-    const ternary = /JOIN \$\{generationStorageAvailable \? ['"]messages['"] : ['"]published_messages['"]\} m ON m\.id = f\.rowid/;
+    const ternary = /JOIN \$\{directMessagesJoin \? ['"]messages['"] : ['"]published_messages['"]\} m ON m\.id = f\.rowid/;
     const directMessages = /JOIN messages m ON m\.id = f\.rowid/.test(block);
     const directPublished = /JOIN published_messages m ON m\.id = f\.rowid/.test(block);
     expect(ternary.test(block) || (directMessages && directPublished)).toBe(true);
+    expect(block).toContain('directMessagesJoin');
     expect(block).toContain('generationStorageAvailable');
     expect(block).toContain('m.host_ingest_token IS NULL');
     expect(block).toContain('host_ingest_messages');
@@ -465,7 +466,9 @@ describe('interrupted upgrade missing host_ingest_token', () => {
 
     stripHostIngestTokenColumn();
     const db = getDb();
-    expect(getLifecycleSearchCapabilities(db).storage).toBe(true);
+    const capabilities = getLifecycleSearchCapabilities(db);
+    expect(capabilities.storage).toBe(true);
+    expect(capabilities.directMessagesJoin).toBe(false);
     const columns = db.prepare('PRAGMA table_info(messages)').all() as Array<{ name: string }>;
     expect(columns.some(column => column.name === 'host_ingest_token')).toBe(false);
     expect(db.prepare(`

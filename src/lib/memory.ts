@@ -423,6 +423,7 @@ export function search(query: string, options?: MemorySearchOptions): SearchResu
   const generationStorageAvailable = lifecycleCapabilities.storage;
   const generationFtsAvailable = lifecycleCapabilities.fts;
   const generationFtsReadinessAvailable = lifecycleCapabilities.readiness;
+  const directMessagesJoin = lifecycleCapabilities.directMessagesJoin;
 
   const tables = options?.table
     ? [options.table]
@@ -437,12 +438,12 @@ export function search(query: string, options?: MemorySearchOptions): SearchResu
         sql = `
           SELECT m.id, m.content, m.project, m.timestamp as created_at, m.provenance, f.rank
           FROM messages_fts f
-          JOIN ${generationStorageAvailable ? 'messages' : 'published_messages'} m ON m.id = f.rowid
+          JOIN ${directMessagesJoin ? 'messages' : 'published_messages'} m ON m.id = f.rowid
           WHERE messages_fts MATCH ?
-          ${generationStorageAvailable ? `AND (m.host_ingest_token IS NULL OR EXISTS (
+          ${directMessagesJoin ? `AND (m.host_ingest_token IS NULL OR EXISTS (
             SELECT 1 FROM host_ingest_messages AS stored WHERE stored.message_id = m.id
-          ))
-          AND NOT EXISTS (
+          ))` : ''}
+          ${generationStorageAvailable ? `AND NOT EXISTS (
             SELECT 1
             FROM host_ingest_generation_messages AS generated
             JOIN host_ingest_state AS state
