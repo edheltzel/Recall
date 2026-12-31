@@ -1,7 +1,7 @@
 export const siteName = 'Recall';
 
 export const siteDescription =
-  'Recall captures each session, distills it into one local SQLite file, and injects your identity plus top-ranked records when the next session starts, on hosts that support it.';
+  'Recall gives your agents episodic memory: a searchable record of past sessions, covering what was said, when, with which coding agent, and in which project. Recall keeps this in one local SQLite file, and hosts that support it load your identity and top-ranked records when the next session starts.';
 
 export const installCommand =
   'git clone https://github.com/edheltzel/Recall.git && cd Recall && ./packaging/install.sh';
