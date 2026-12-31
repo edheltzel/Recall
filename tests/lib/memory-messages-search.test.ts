@@ -3,7 +3,6 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { ensurePublishedMessageViews, getDb } from '../../src/db/connection';
 import { notMarkedDuplicateSql } from '../../src/lib/dedup';
-import { ingestHostTranscript } from '../../src/lib/host-ingest';
 import {
   countActiveLifecycleGenerations,
   getLifecycleSearchCapabilities,
@@ -237,6 +236,45 @@ function markDuplicate(survivorId: number, duplicateId: number): void {
   `).run(survivorId, duplicateId);
 }
 
+function seedActiveGeneration(opts: {
+  sessionId: string;
+  generationId: string;
+  messageId: number;
+  content: string;
+  source?: string;
+}): void {
+  const db = getDb();
+  const now = '2026-06-01T12:00:00.000Z';
+  const source = opts.source ?? 'codex';
+  db.prepare(`
+    INSERT INTO sessions (session_id, started_at, source)
+    VALUES (?, ?, ?)
+  `).run(opts.sessionId, now, source);
+  db.prepare(`
+    INSERT INTO host_ingest_generations
+      (generation_id, source, session_id, created_at, status, ready, fts_ready, message_count)
+    VALUES (?, ?, ?, ?, 'active', 1, 1, 1)
+  `).run(opts.generationId, source, opts.sessionId, now);
+  db.prepare(`
+    INSERT INTO host_ingest_state (
+      source, session_id, transcript_digest, active_generation, updated_at
+    ) VALUES (?, ?, 'digest', ?, ?)
+  `).run(source, opts.sessionId, opts.generationId, now);
+  db.prepare(`
+    INSERT INTO host_ingest_generation_messages (
+      generation_id, ordinal, source, session_id, message_key, message_id,
+      timestamp, role, content, provenance, source_position, fts_pending
+    ) VALUES (?, 1, ?, ?, ?, ?, ?, 'user', ?, 'verbatim', 0, 0)
+  `).run(
+    opts.generationId, source, opts.sessionId, 'native:1', opts.messageId,
+    now, opts.content,
+  );
+  db.prepare(`
+    INSERT INTO host_ingest_generation_messages_fts(rowid, content, project, generation_id)
+    VALUES (?, ?, NULL, ?)
+  `).run(opts.messageId, opts.content, opts.generationId);
+}
+
 function stripGenerationStorage(): void {
   const db = getDb();
   db.exec(`
@@ -343,28 +381,32 @@ describe('identical results vs the published_messages query', () => {
   });
 
   test('active generation messages match the view-based search', () => {
-    ingestHostTranscript({
-      source: 'codex',
+    seedActiveGeneration({
       sessionId: 'active-gen-sess',
-      messages: [{ role: 'user', content: 'activegenxyz current frame', nativeId: 'frame-1' }],
+      generationId: 'gen:active',
+      messageId: 91001,
+      content: 'activegenxyz current frame',
     });
     const results = expectSearchMatchesView('activegenxyz');
     expect(results.map(row => row.content)).toEqual(['activegenxyz current frame']);
   });
 
   test('retired generation messages match the view-based search', () => {
-    ingestHostTranscript({
-      source: 'codex',
+    createSession({ session_id: 'retired-gen-sess', started_at: '2026-06-01T00:00:00.000Z' });
+    const retiredId = insertHostMessage({
       sessionId: 'retired-gen-sess',
-      messages: [{ role: 'user', content: 'retiredgenxyz first frame', nativeId: 'frame-1' }],
+      content: 'retiredgenxyz first frame',
+      hostIngestToken: 'gen:retired',
     });
-    ingestHostTranscript({
-      source: 'codex',
-      sessionId: 'retired-gen-sess',
-      messages: [
-        { role: 'user', content: 'retiredgenxyz first frame', nativeId: 'frame-1' },
-        { role: 'assistant', content: 'retiredgenxyz second frame', nativeId: 'frame-2' },
-      ],
+    getDb().prepare(`
+      INSERT INTO host_ingest_messages (source, session_id, message_key, message_id)
+      VALUES ('codex', 'retired-gen-sess', 'native:1', ?)
+    `).run(retiredId);
+    seedActiveGeneration({
+      sessionId: 'retired-gen-sess-active',
+      generationId: 'gen:retired-active',
+      messageId: 91002,
+      content: 'retiredgenxyz second frame',
     });
     const results = expectSearchMatchesView('retiredgenxyz');
     expect(results.map(row => row.content).sort()).toEqual([
