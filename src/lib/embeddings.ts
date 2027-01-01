@@ -121,22 +121,47 @@ export function cosineSimilarity(a: number[], b: number[]): number {
   return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
 }
 
+export interface EmbeddingServiceStatus {
+  available: boolean;
+  model: string;
+  /** Where the service is, safe to print. Requests use the configured URL. */
+  url: string;
+  /** Why the service cannot be used, when it cannot. */
+  reason?: string;
+}
+
+/** Whether Ollama lists this exact model. Ollama reads a name without a tag as ':latest'. */
+export function servesModel(served: string[], model: string): boolean {
+  const tagged = (name: string) => (/:[^/]+$/.test(name) ? name : `${name}:latest`);
+  return served.some(name => tagged(name) === tagged(model));
+}
+
+/** An endpoint without its credentials or query string, which can hold secrets. */
+export function printableUrl(url: string): string {
+  const parsed = URL.canParse(url) ? new URL(url) : null;
+  if (!parsed || parsed.origin === 'null') return 'the configured OLLAMA_URL';
+  return `${parsed.origin}${parsed.pathname}`.replace(/\/$/, '');
+}
+
 /**
  * Check if Ollama embedding service is available
  */
-export async function checkEmbeddingService(): Promise<{ available: boolean; model: string; url: string }> {
+export async function checkEmbeddingService(): Promise<EmbeddingServiceStatus> {
+  const url = printableUrl(OLLAMA_URL);
+  const service = { model: EMBEDDING_MODEL, url };
   try {
     const response = await fetch(`${OLLAMA_URL}/api/tags`);
     if (!response.ok) {
-      return { available: false, model: EMBEDDING_MODEL, url: OLLAMA_URL };
+      return { ...service, available: false, reason: `Ollama returned HTTP ${response.status} at ${url}` };
     }
 
     const data = await response.json() as { models?: Array<{ name: string }> };
-    const hasModel = data.models?.some(m => m.name.startsWith(EMBEDDING_MODEL)) ?? false;
-
-    return { available: hasModel, model: EMBEDDING_MODEL, url: OLLAMA_URL };
+    const hasModel = servesModel(data.models?.map(m => m.name) ?? [], EMBEDDING_MODEL);
+    return hasModel
+      ? { ...service, available: true }
+      : { ...service, available: false, reason: `Ollama is running at ${url} without ${EMBEDDING_MODEL} — run 'ollama pull ${EMBEDDING_MODEL}'` };
   } catch {
-    return { available: false, model: EMBEDDING_MODEL, url: OLLAMA_URL };
+    return { ...service, available: false, reason: `Ollama not reachable at ${url}` };
   }
 }
 

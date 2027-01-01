@@ -6,7 +6,10 @@ import { execSync, spawnSync } from 'child_process';
 import { createHash } from 'crypto';
 import { homedir } from 'os';
 import { getDb, getDbPath } from '../db/connection.js';
+import { vecIndexHealth } from '../db/vec.js';
 import { checkAllFts } from '../lib/repair.js';
+import { embeddingMarkerStatus, expectedEmbeddingMarker } from '../lib/embedding-marker.js';
+import { checkEmbeddingService } from '../lib/embeddings.js';
 import { getLifecycleSearchReadiness } from '../lib/lifecycle-search.js';
 import { VERSION } from '../version.js';
 import { CLAUDE_PLUGIN_ID, claudeMcpConfigTargets, claudePaths, claudePluginState, inspectClaudeCli, type ClaudePluginState } from '../hosts/claude.js';
@@ -194,6 +197,73 @@ export function checkFtsIndexes(): CheckResult {
 }
 
 // ─────────────────────────────────────────
+// Check: sqlite-vec index and embedding model (#241)
+// ─────────────────────────────────────────
+// Read-only, like checkFtsIndexes: doctor recommends the repair, never runs it.
+export function checkVectorIndex(): CheckResult {
+  const label = 'Vector index in sync (semantic search)';
+
+  try {
+    const { indexed, expected, unindexable, dirty, inSync } = vecIndexHealth(getDb());
+    if (indexed === null) {
+      return expected + unindexable === 0
+        ? { label, status: 'INFO', message: 'sqlite-vec unavailable; no embeddings stored yet' }
+        : {
+            label,
+            status: 'WARN',
+            message: `sqlite-vec unavailable: semantic search scans all ${expected + unindexable} embeddings by brute force` +
+              (process.platform === 'darwin' ? " — run 'brew install sqlite' to enable the index" : ''),
+          };
+    }
+    if (inSync && unindexable > 0) {
+      return {
+        label,
+        status: 'WARN',
+        message: `${indexed} of ${expected + unindexable} embeddings indexed; ${unindexable} have another dimension — run 'recall embed rebackfill'`,
+      };
+    }
+    if (inSync) return { label, status: 'PASS', message: `${indexed} of ${expected} embeddings indexed` };
+    const fix = "run 'recall repair --execute' (starting recall-mcp also rebuilds it)";
+    if (indexed !== expected) {
+      return { label, status: 'FAIL', message: `${indexed} of ${expected} embeddings indexed — ${fix}` };
+    }
+    return { label, status: 'WARN', message: `Embeddings changed since the last rebuild${dirty ? ' (index marked dirty)' : ''} — ${fix}` };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return { label, status: 'FAIL', message: `Check failed: ${msg}` };
+  }
+}
+
+export function checkEmbeddingModel(): CheckResult {
+  const label = 'Embedding model current';
+
+  try {
+    const { model, dimensions } = expectedEmbeddingMarker();
+    switch (embeddingMarkerStatus(getDb())) {
+      case 'absent':
+        return { label, status: 'INFO', message: 'No embeddings stored yet' };
+      case 'match':
+        return { label, status: 'PASS', message: `All embeddings use ${model} (${dimensions}d)` };
+      case 'unmarked':
+        return {
+          label,
+          status: 'WARN',
+          message: `All embeddings use ${model} (${dimensions}d) but the model marker is missing — run 'recall repair --execute' (no re-embedding needed)`,
+        };
+      case 'stale':
+        return {
+          label,
+          status: 'WARN',
+          message: `Some embeddings were made by another model or dimension — run 'recall embed rebackfill' to re-embed them with ${model} (${dimensions}d)`,
+        };
+    }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return { label, status: 'FAIL', message: `Check failed: ${msg}` };
+  }
+}
+
+// ─────────────────────────────────────────
 // Check 4: Extraction output files
 // ─────────────────────────────────────────
 function checkExtractionFiles(): CheckResult {
@@ -352,25 +422,19 @@ function checkTrackerLockouts(): CheckResult {
 // ─────────────────────────────────────────
 // Check 7: Ollama reachable
 // ─────────────────────────────────────────
+// Asks the same question search asks: is this model served at this URL?
 async function checkOllama(): Promise<CheckResult> {
   const label = 'Ollama reachable (semantic search)';
 
-  try {
-    const resp = await Promise.race<Response>([
-      fetch('http://localhost:11434/api/version'),
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000)),
-    ]);
-
-    if (!resp.ok) {
-      return { label, status: 'WARN', message: `Ollama returned HTTP ${resp.status} (semantic search degraded to keyword-only)` };
-    }
-
-    const body = await resp.json() as { version?: string };
-    const version = body.version ?? 'unknown';
-    return { label, status: 'PASS', message: `Ollama running (version ${version})` };
-  } catch {
-    return { label, status: 'WARN', message: 'Ollama not reachable (semantic search degraded to keyword-only)' };
+  const service = await Promise.race([
+    checkEmbeddingService(),
+    Bun.sleep(3000).then(() => null),
+  ]);
+  if (service?.available) {
+    return { label, status: 'PASS', message: `${service.model} available at ${service.url}` };
   }
+  const reason = service ? service.reason : 'Ollama did not answer within 3 seconds';
+  return { label, status: 'WARN', message: `${reason} (semantic search degraded to keyword-only)` };
 }
 
 // ─────────────────────────────────────────
@@ -1080,6 +1144,8 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<void> {
   results.push(checkMessages());
   results.push(checkStructuredData());
   results.push(checkFtsIndexes());
+  results.push(checkVectorIndex());
+  results.push(checkEmbeddingModel());
   results.push(checkExtractionFiles());
   results.push(checkExtractLog());
   results.push(checkTrackerLockouts());

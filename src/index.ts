@@ -973,19 +973,22 @@ program
   });
 
 // recall repair — data/index maintenance (issue #46)
-// Dry-run by default; --execute rebuilds FTS5 indexes and re-embeds rows
-// missing embeddings. Separate from `recall doctor --fix` (install/config drift).
+// Dry-run by default; --execute rebuilds FTS5 indexes, re-embeds rows missing
+// embeddings and rebuilds the vector index. Separate from `recall doctor --fix`
+// (install/config drift).
 program
   .command('repair')
-  .description('Rebuild FTS5 indexes and re-embed missing embeddings (dry-run by default)')
+  .description('Rebuild FTS5 and vector indexes and re-embed missing embeddings (dry-run by default)')
   .option('--execute', 'Apply the planned repairs (default is dry-run)')
   .option('-t, --table <table>', 'Target table: messages, decisions, learnings, breadcrumbs, loa_entries, telos, documents, all', 'all')
   .option('--no-embed', 'Skip the embedding pass')
+  .option('--no-reindex', 'Skip the vector index rebuild')
   .action(async (options) => {
     await runRepair({
       execute: options.execute,
       table: options.table,
-      embed: options.embed
+      embed: options.embed,
+      reindex: options.reindex
     });
     closeDb();
   });

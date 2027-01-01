@@ -481,9 +481,9 @@ describe('memory_search hybrid fallback (issue #39)', () => {
   });
 
   test('a global query with no verbatim match surfaces hybrid hits with a clear label', () => {
-    const outcome = buildHybridFallbackOutcome('which package manager', [sample]);
+    const outcome = buildHybridFallbackOutcome('which package manager', [sample], '(mode)');
 
-    expect(outcome.text).toContain('No exact keyword hits for "which package manager"; showing semantic matches:');
+    expect(outcome.text).toContain('No exact keyword hits for "which package manager"; showing semantic matches (mode):');
     // Reuses the memory_hybrid_search display shape: rrf=score [TAG] [table#id] | provenance.
     expect(outcome.text).toContain('rrf=0.0328 [VEC] [decisions#42] | provenance: user_authored');
     expect(outcome.text).toContain('We standardized on bun over npm');
@@ -494,10 +494,10 @@ describe('memory_search hybrid fallback (issue #39)', () => {
   });
 
   test('when hybrid also returns nothing (e.g. embeddings unavailable) the result is honestly empty', () => {
-    const outcome = buildHybridFallbackOutcome('which package manager', []);
+    const outcome = buildHybridFallbackOutcome('which package manager', [], '(mode)');
 
     // Do NOT claim semantic matches that don't exist.
-    expect(outcome.text).toBe('No results found for: "which package manager"');
+    expect(outcome.text).toBe('No results found for: "which package manager" (mode)');
     expect(outcome.text).not.toContain('semantic matches');
     expect(outcome.logTool).toBe('memory_search:hybrid-fallback');
     expect(outcome.logCount).toBe(0);

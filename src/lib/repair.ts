@@ -34,7 +34,6 @@ import {
   type LifecycleSearchReadiness,
 } from './lifecycle-search.js';
 import { tableExists } from '../db/introspection.js';
-import { isVecAvailable, reindexVec } from '../db/vec.js';
 import {
   deleteEmbeddingsByWhereInTransaction,
   upsertEmbedding,
@@ -418,40 +417,15 @@ function repairableOrphanEmbeddingWhere(table?: string): string {
   return `(${missingSources}) OR embeddings.source_table NOT IN (${knownList})`;
 }
 
-export interface OrphanEmbeddingRepairResult {
-  removed: number;
-  vectorReindexed: boolean;
-  vectorRows: number | null;
-  vectorError?: string;
-}
-
-export function applyOrphanEmbeddingRepair(
-  db: Database,
-  table?: string
-): OrphanEmbeddingRepairResult {
-  const removed = db.transaction(() =>
+/** Remove orphan embeddings and return how many went. The delete marks the vec
+ *  index dirty; the caller rebuilds it through finishEmbeddingPass. */
+export function applyOrphanEmbeddingRepair(db: Database, table?: string): number {
+  return db.transaction(() =>
     deleteEmbeddingsByWhereInTransaction(
       db,
       repairableOrphanEmbeddingWhere(table)
     )
   )();
-  if (removed === 0 || !isVecAvailable()) {
-    return { removed, vectorReindexed: false, vectorRows: null };
-  }
-  try {
-    return {
-      removed,
-      vectorReindexed: true,
-      vectorRows: reindexVec(db),
-    };
-  } catch (error) {
-    return {
-      removed,
-      vectorReindexed: false,
-      vectorRows: null,
-      vectorError: error instanceof Error ? error.message : String(error),
-    };
-  }
 }
 
 export function checkOrphans(db: Database): OrphanReport[] {

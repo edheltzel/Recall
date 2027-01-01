@@ -5,7 +5,6 @@ import {
   isVecAvailable,
   reindexVec,
   knnSearch,
-  createVecTable,
   ensureVecIndexSynced,
   invalidateVecIndex,
   resetVecSyncCache,
@@ -263,14 +262,13 @@ describe('sqlite-vec index (issue #148)', () => {
     )`);
     for (let i = 1; i <= 3; i++) insertEmbedding(i, gradedVec(i * 0.2));
 
-    createVecTable(db); // the every-open path must replace the stale metric
+    reindexVec(db);
     const ddl = (db.prepare(
       `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'vec_embeddings'`
     ).get() as { sql: string }).sql;
     expect(ddl).not.toContain('distance_metric=cosine');
 
     // The rebuilt index still serves the exact brute-force cosine ranking.
-    reindexVec(db);
     const query = gradedVec(0);
     const knn = knnSearch(db, query, 3).map((h) => `${h.source_table}:${h.source_id}`);
     expect(knn).toEqual(bruteForceOrder(query, 3));
