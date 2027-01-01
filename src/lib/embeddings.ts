@@ -124,6 +124,7 @@ export function cosineSimilarity(a: number[], b: number[]): number {
 export interface EmbeddingServiceStatus {
   available: boolean;
   model: string;
+  /** Where the service is, safe to print. Requests use the configured URL. */
   url: string;
   /** Why the service cannot be used, when it cannot. */
   reason?: string;
@@ -135,24 +136,32 @@ export function servesModel(served: string[], model: string): boolean {
   return served.some(name => tagged(name) === tagged(model));
 }
 
+/** An endpoint without its credentials or query string, which can hold secrets. */
+export function printableUrl(url: string): string {
+  const parsed = URL.canParse(url) ? new URL(url) : null;
+  if (!parsed || parsed.origin === 'null') return 'the configured OLLAMA_URL';
+  return `${parsed.origin}${parsed.pathname}`.replace(/\/$/, '');
+}
+
 /**
  * Check if Ollama embedding service is available
  */
 export async function checkEmbeddingService(): Promise<EmbeddingServiceStatus> {
-  const service = { model: EMBEDDING_MODEL, url: OLLAMA_URL };
+  const url = printableUrl(OLLAMA_URL);
+  const service = { model: EMBEDDING_MODEL, url };
   try {
     const response = await fetch(`${OLLAMA_URL}/api/tags`);
     if (!response.ok) {
-      return { ...service, available: false, reason: `Ollama returned HTTP ${response.status} at ${OLLAMA_URL}` };
+      return { ...service, available: false, reason: `Ollama returned HTTP ${response.status} at ${url}` };
     }
 
     const data = await response.json() as { models?: Array<{ name: string }> };
     const hasModel = servesModel(data.models?.map(m => m.name) ?? [], EMBEDDING_MODEL);
     return hasModel
       ? { ...service, available: true }
-      : { ...service, available: false, reason: `Ollama is running at ${OLLAMA_URL} without ${EMBEDDING_MODEL} — run 'ollama pull ${EMBEDDING_MODEL}'` };
+      : { ...service, available: false, reason: `Ollama is running at ${url} without ${EMBEDDING_MODEL} — run 'ollama pull ${EMBEDDING_MODEL}'` };
   } catch {
-    return { ...service, available: false, reason: `Ollama not reachable at ${OLLAMA_URL}` };
+    return { ...service, available: false, reason: `Ollama not reachable at ${url}` };
   }
 }
 

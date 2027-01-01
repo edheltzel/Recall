@@ -15,6 +15,8 @@
 
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
 import { Database } from 'bun:sqlite';
+import { statSync } from 'fs';
+import { homedir } from 'os';
 import { dirname, join } from 'path';
 import { setupTestDb, teardownTestDb } from '../helpers/setup';
 import { closeDb, getDb } from '../../src/db/connection';
@@ -616,6 +618,9 @@ describe('vector index and marker (issue #241)', () => {
         ? { models: [{ name: EMBEDDING_MODEL }] }
         : { embedding: new Array<number>(EMBEDDING_DIMENSIONS).fill(fill) }),
     });
+    const productionStamp = () =>
+      statSync(join(homedir(), '.agents', 'Recall', 'recall.db'), { throwIfNoEntry: false })?.mtimeMs;
+    const productionBefore = productionStamp();
     const home = dirname(process.env.RECALL_DB_PATH!);
     const dump = async () => {
       const child = Bun.spawn(
@@ -646,6 +651,7 @@ describe('vector index and marker (issue #241)', () => {
       fill = 0.2;
       await dump();
       expect(vecIndexHealth(getDb())).toMatchObject({ indexed: 1, expected: 1, inSync: false });
+      expect(productionStamp()).toBe(productionBefore);
     } finally {
       ollama.stop(true);
     }
