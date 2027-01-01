@@ -13,9 +13,9 @@ import { chunked } from '../lib/chunk.js';
 import {
   deleteRecordEmbeddingsByIdsInTransaction,
   deleteRecordEmbeddingsBySelectionInTransaction,
-  upsertEmbedding,
+  embedLoaEntry,
 } from '../lib/embedding-store.js';
-import { embed, embeddingToBlob, checkEmbeddingService } from '../lib/embeddings.js';
+import { checkEmbeddingService } from '../lib/embeddings.js';
 import { formatMessagesForExtraction, generateBasicSummary, runFabricExtract, ExtractorConfigError } from '../lib/extraction.js';
 import { discoverCurrentSession } from '../hosts/session-sources.js';
 import type { ParsedSession, SessionSource } from '../hosts/session-source.js';
@@ -103,15 +103,7 @@ async function autoEmbedLoaEntry(id: number, title: string, fabricExtract: strin
     const serviceStatus = await checkEmbeddingService();
     if (!serviceStatus.available) return;
 
-    const content = `${title}\n\n${fabricExtract}`;
-    const result = await embed(content);
-    upsertEmbedding(getDb(), {
-      sourceTable: 'loa_entries',
-      sourceId: id,
-      model: result.model,
-      dimensions: result.dimensions,
-      embedding: embeddingToBlob(result.embedding),
-    });
+    await embedLoaEntry(getDb(), id, title, fabricExtract);
   } catch {
     // Non-fatal
   }

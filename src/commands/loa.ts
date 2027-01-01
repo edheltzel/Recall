@@ -2,8 +2,8 @@
 
 import { createLoaEntry, createLoaEntryFromMessages, getMessagesSinceLastLoa, getLastLoaEntry, getLoaEntry, getLoaMessages, invalidateRecordEmbedding, replaceLoaMessagePins } from '../lib/memory.js';
 import { detectProject } from '../lib/project.js';
-import { embed, embeddingToBlob, checkEmbeddingService } from '../lib/embeddings.js';
-import { upsertEmbedding } from '../lib/embedding-store.js';
+import { checkEmbeddingService } from '../lib/embeddings.js';
+import { embedLoaEntry } from '../lib/embedding-store.js';
 import { getDb } from '../db/connection.js';
 import { formatMessagesForExtraction, runFabricExtract } from '../lib/extraction.js';
 import { automaticCurationEnabled } from '../lib/extractor-config.js';
@@ -32,15 +32,7 @@ async function autoEmbedLoaEntry(id: number, title: string, fabricExtract: strin
       return;
     }
 
-    const content = `${title}\n\n${fabricExtract}`;
-    const result = await embed(content);
-    upsertEmbedding(getDb(), {
-      sourceTable: 'loa_entries',
-      sourceId: id,
-      model: result.model,
-      dimensions: result.dimensions,
-      embedding: embeddingToBlob(result.embedding),
-    });
+    const result = await embedLoaEntry(getDb(), id, title, fabricExtract);
 
     log(`  ✓ Auto-embedded for semantic search (${result.dimensions}d)`);
   } catch (err) {

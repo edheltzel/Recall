@@ -3,6 +3,7 @@ import { tableExists } from '../db/introspection.js';
 import { invalidateVecIndex, isVecAvailable, reindexVec, vecIndexHealth } from '../db/vec.js';
 import { embeddingMarkerStatus, writeEmbeddingMarker } from './embedding-marker.js';
 import { EMBEDDING_CLEANUP_TRIGGERS } from '../db/schema.js';
+import { embed, embeddingToBlob, type EmbeddingResult } from './embeddings.js';
 import { chunked } from './chunk.js';
 import type { ProvenanceTable } from '../types/index.js';
 
@@ -153,6 +154,25 @@ export function upsertEmbeddingsInTransaction(
 
 export function upsertEmbedding(db: Database, write: EmbeddingWrite): void {
   db.transaction(() => upsertEmbeddingInTransaction(db, write)).immediate();
+}
+
+/** Embed an LoA entry and store the vector, replacing any earlier one. */
+export async function embedLoaEntry(
+  db: Database,
+  id: number,
+  title: string,
+  fabricExtract: string,
+  embedFn: (text: string) => Promise<EmbeddingResult> = embed
+): Promise<EmbeddingResult> {
+  const result = await embedFn(`${title}\n\n${fabricExtract}`);
+  upsertEmbedding(db, {
+    sourceTable: 'loa_entries',
+    sourceId: id,
+    model: result.model,
+    dimensions: result.dimensions,
+    embedding: embeddingToBlob(result.embedding),
+  });
+  return result;
 }
 
 export type VecSyncResult =
