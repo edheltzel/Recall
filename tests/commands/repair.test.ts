@@ -26,6 +26,7 @@ import {
   CREATE_VECTOR_TABLES,
 } from '../../src/db/schema';
 import { runRepair, type RepairDeps } from '../../src/commands/repair';
+import { coreDump } from '../../src/commands/dump';
 import { checkEmbeddingModel, checkFtsIndexes, checkVectorIndex } from '../../src/commands/doctor';
 import { loadVecExtension, reindexVec, vecIndexHealth } from '../../src/db/vec';
 import { embeddingMarkerStatus } from '../../src/lib/embedding-marker';
@@ -544,5 +545,44 @@ describe('vector index and marker (issue #241)', () => {
     const check = checkVectorIndex();
     expect(check.status).toBe('WARN');
     expect(check.message).toContain('0 of 1 embeddings indexed');
+  });
+
+  vecTest('re-dumping a session marks the index stale when only the vector changed', async () => {
+    const sessionId = 'codex-redump';
+    const timestamp = '2026-08-12T12:00:00.000Z';
+    const content = 'Always rebuild the vector index after an embedding is replaced.';
+    ingestHostTranscript({
+      source: 'codex', sessionId, project: 'recall-test', watermark: 'bytes:42', finalize: true,
+      messages: [{ role: 'user', content, timestamp }],
+    });
+    const originalFetch = globalThis.fetch;
+    let fill = 0.1;
+    globalThis.fetch = (async (url: string | URL | Request) => Response.json(
+      String(url).endsWith('/api/tags')
+        ? { models: [{ name: EMBEDDING_MODEL }] }
+        : { embedding: new Array<number>(EMBEDDING_DIMENSIONS).fill(fill) }
+    )) as typeof fetch;
+    try {
+      const dump = () => coreDump('Redump', {
+        skipFabric: true,
+        session: {
+          source: 'codex', sessionId, project: 'recall-test', filePath: `mcp://codex/${sessionId}`,
+          messages: [{ session_id: sessionId, timestamp, role: 'assistant', content, project: 'recall-test' }],
+        },
+      });
+      const first = await dump();
+      await runRepair({ execute: true }, downDeps);
+      expect(vecIndexHealth(getDb()).inSync).toBe(true);
+
+      fill = 0.2;
+      expect((await dump()).loaId).toBe(first.loaId);
+      expect(vecIndexHealth(getDb())).toMatchObject({ indexed: 1, expected: 1, inSync: false });
+      expect(checkVectorIndex().status).toBe('WARN');
+
+      await runRepair({ execute: true }, downDeps);
+      expect(vecIndexHealth(getDb()).inSync).toBe(true);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

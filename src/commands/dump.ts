@@ -13,6 +13,7 @@ import { chunked } from '../lib/chunk.js';
 import {
   deleteRecordEmbeddingsByIdsInTransaction,
   deleteRecordEmbeddingsBySelectionInTransaction,
+  upsertEmbedding,
 } from '../lib/embedding-store.js';
 import { embed, embeddingToBlob, checkEmbeddingService } from '../lib/embeddings.js';
 import { formatMessagesForExtraction, generateBasicSummary, runFabricExtract, ExtractorConfigError } from '../lib/extraction.js';
@@ -104,13 +105,13 @@ async function autoEmbedLoaEntry(id: number, title: string, fabricExtract: strin
 
     const content = `${title}\n\n${fabricExtract}`;
     const result = await embed(content);
-    const blob = embeddingToBlob(result.embedding);
-
-    const db = getDb();
-    db.prepare(`
-      INSERT OR REPLACE INTO embeddings (source_table, source_id, model, dimensions, embedding)
-      VALUES (?, ?, ?, ?, ?)
-    `).run('loa_entries', id, result.model, result.dimensions, blob);
+    upsertEmbedding(getDb(), {
+      sourceTable: 'loa_entries',
+      sourceId: id,
+      model: result.model,
+      dimensions: result.dimensions,
+      embedding: embeddingToBlob(result.embedding),
+    });
   } catch {
     // Non-fatal
   }
