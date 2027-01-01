@@ -1,15 +1,22 @@
 // recall show command
 
 import { getDb } from '../db/connection.js';
-import { getLoaEntry } from '../lib/memory.js';
+import { getLoaEntry, SEARCH_TABLES } from '../lib/memory.js';
+import { showRecord } from '../lib/record-source.js';
 import type { Session, Message, Decision, Learning, Breadcrumb } from '../types/index.js';
 import { blank, bold, dim, heading, kv, print } from '../lib/display.js';
 
 const na = (value: string | number | null | undefined) =>
   value === null || value === undefined || value === '' ? dim('—') : String(value);
 
-export function runShow(table: string, id: number): void {
+export function runShow(table: string, id: number, withSource = false): void {
   const db = getDb();
+  const searchable = SEARCH_TABLES.find((name) =>
+    name === table || name === `${table}s` || (name === 'loa' && table === 'loa_entries'));
+  if (withSource && !searchable) {
+    console.error(`--source does not apply to ${table}. Use one of: ${SEARCH_TABLES.join(', ')}`);
+    process.exit(1);
+  }
 
   switch (table) {
     case 'session':
@@ -118,6 +125,12 @@ export function runShow(table: string, id: number): void {
       console.error(`Unknown table: ${table}`);
       console.error('Valid tables: sessions, messages, decisions, learnings, breadcrumbs, loa');
       process.exit(1);
+  }
+
+  if (withSource && searchable) {
+    blank();
+    print(dim('source'));
+    print(showRecord(searchable, id)!.sourceText);
   }
 }
 

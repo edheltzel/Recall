@@ -1626,7 +1626,7 @@ recall_remove_legacy_skill_names() {
 # bundle. Claude NAMESPACES plugin components: the plugin's server appears as
 # `plugin:recall:recall-memory` and does not override a user-scope `recall-memory`.
 # Both therefore load at once — the session pays for a duplicated skill surface and
-# two servers exposing the same nine tools. So whenever the plugin is active the
+# two servers exposing the same tools. So whenever the plugin is active the
 # lifecycle scripts hand it ownership of the Claude skill surface and MCP entry.
 #
 # Hooks stay lifecycle-owned: plugin hooks MERGE with settings.json hooks rather

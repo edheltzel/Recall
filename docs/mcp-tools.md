@@ -2,7 +2,7 @@
 
 [Back to README](../README.md)
 
-All 9 tools available to any MCP client connected to the Recall MCP server (`recall-memory`).
+All 10 tools available to any MCP client connected to the Recall MCP server (`recall-memory`).
 
 ---
 
@@ -139,6 +139,30 @@ memory_stats()
 
 ---
 
+## memory_show
+
+Open one search result in full, with the conversation it came from. Search results are short previews; use this to check a remembered decision before relying on it.
+
+**Parameters**
+
+| Name | Type | Required | Default | Description |
+|------|------|----------|---------|-------------|
+| table | string | yes | — | Table from the search result: `messages`, `loa`, `decisions`, `learnings`, `breadcrumbs` |
+| id | number | yes | — | Record id from the search result (`[decisions#12]` is table `decisions`, id `12`) |
+
+**Returns:** The full record (including whether a decision was superseded), then its source:
+
+- For a message, the messages around it.
+- For other records, the passage in the same session that shares the most telling words, with the messages around it. This is a match by wording, not a recorded link, and the output says so.
+- When the session's messages are not stored, the path of the host's own transcript if that file still exists. Recall does not read or return the file.
+- When nothing was recorded, a plain statement of that. Records added with `memory_add` are not linked to a session.
+
+```js
+memory_show({ table: "decisions", id: 12 })
+```
+
+---
+
 ## loa_show
 
 Show a full Library of Alexandria entry. The body is the `fabric_extract` column (name, not the writer). For entry types, see [LoA terminology](../CONTEXT.md#loa).
@@ -226,5 +250,6 @@ decision_update({ id: 17, action: "revert" })
 | Marking work-in-progress state | `memory_add` with `type: "breadcrumb"` |
 | Marking a decision as replaced or rolled back | `decision_update` |
 | End of session | `memory_dump` |
+| Checking where a result came from | `memory_show` |
 | Viewing an LoA entry | `loa_show` |
 | Quick database health check | `memory_stats` |

@@ -26,7 +26,7 @@ The entire integration is **three thin adapter layers**:
 │  ┌─────────────┐  ┌──────────────────┐  ┌────────────────────┐  │
 │  │  recall.db   │  │  MCP Server      │  │  CLI (recall)         │  │
 │  │  (SQLite)    │←─│  (recall-memory)  │  │  search/add/stats  │  │
-│  │  FTS5 + Vec  │  │  9 tools, stdio  │  │  import/export     │  │
+│  │  FTS5 + Vec  │  │  10 tools, stdio │  │  import/export     │  │
 │  └──────┬───────┘  └────────┬─────────┘  └────────────────────┘  │
 │         │                   │                                     │
 │         │     ┌─────────────┴──────────────┐                     │

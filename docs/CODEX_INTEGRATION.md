@@ -8,7 +8,7 @@ The checked-in marketplace catalog is `.agents/plugins/marketplace.json`. The pl
 
 The plugin owns three distinct surfaces:
 
-- `.mcp.json` registers the nine Recall MCP tools.
+- `.mcp.json` registers the Recall MCP tools.
 - `skills/` contains generated adapters from the canonical `agent-skills/` sources.
 - `hooks/hooks.json` provides automatic transcript capture and session-start context.
 

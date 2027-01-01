@@ -169,7 +169,7 @@ async function main(): Promise<void> {
 
   // Claude namespaces plugin components, so both servers load side by side until
   // migration reconciles them. This is the shadowing the lifecycle scripts clear:
-  // nine tools exposed twice, from two processes.
+  // same tools exposed twice, from two processes.
   const mcpBefore = spawnSync('claude', ['mcp', 'list'], { cwd: repoRoot, env, encoding: 'utf-8' }).stdout;
   if (!mcpBefore.includes('plugin:recall:recall-memory')) {
     throw new Error(`plugin MCP server not namespaced as expected:\n${mcpBefore}`);
@@ -231,14 +231,14 @@ async function main(): Promise<void> {
   }
   console.log('migration.custom_db_registration_preserved=true');
 
-  // ── All nine MCP tools against the disposable database ────────────────────
+  // ── Every MCP tool against the disposable database ────────────────────────
   const client = new Client({ name: 'recall-claude-e2e', version: '1.0.0' });
   const transport = new StdioClientTransport({ command: 'recall-mcp', env });
   await client.connect(transport);
   try {
     const expectedTools = [
       'context_for_agent', 'decision_update', 'loa_show', 'memory_add', 'memory_dump',
-      'memory_hybrid_search', 'memory_recall', 'memory_search', 'memory_stats',
+      'memory_hybrid_search', 'memory_recall', 'memory_search', 'memory_show', 'memory_stats',
     ];
     const listed = (await client.listTools()).tools.map(tool => tool.name).sort();
     if (JSON.stringify(listed) !== JSON.stringify(expectedTools)) {
@@ -281,6 +281,7 @@ async function main(): Promise<void> {
 
     const calls: Array<[string, Record<string, unknown>]> = [
       ['loa_show', { id: loaId }],
+      ['memory_show', { table: 'loa', id: loaId }],
       ['memory_search', { query: 'native Claude plugin', project: 'Recall-e2e' }],
       ['memory_hybrid_search', { query: 'plugin packaged memory', project: 'Recall-e2e' }],
       ['memory_recall', { project: 'Recall-e2e', limit: 10 }],

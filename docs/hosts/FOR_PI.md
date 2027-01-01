@@ -73,6 +73,10 @@ L1 tier ranking at session start. LoA entries have a floor of 5.
 
 Get database statistics (record counts, database size).
 
+### recall-memory_memory_show
+
+Open a search result in full, with the conversation it came from: `recall-memory_memory_show({ table: "decisions", id: 12 })`. Use it before relying on a remembered decision.
+
 ### recall-memory_loa_show
 
 Show a full LoA entry (Automatic-capture or Curated). The body is the extract column, not proof Fabric ran.

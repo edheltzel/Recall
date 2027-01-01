@@ -678,7 +678,7 @@ export function probeSkillSurface(root: string): CheckResult {
 // Native Claude plugin (see docs/CLAUDE_INTEGRATION.md). Claude namespaces plugin
 // components, so an active plugin and a legacy lifecycle install do not collide —
 // they coexist, and the user silently pays for both: nine skills listed twice and
-// two recall-memory MCP servers exposing the same nine tools. install.sh/update.sh
+// two recall-memory MCP servers exposing the same tools. install.sh/update.sh
 // reconcile that; this check reports the un-reconciled state and how to clear it.
 // Exported + path-injected for unit testing, mirroring probeSkillSurface.
 export function probeClaudePlugin(

@@ -75,7 +75,7 @@ Do not treat `pi install /absolute/path/to/Recall` as a complete Recall install.
 
 MCP is the primary cross-host operation seam.
 
-The separately configured `recall-memory` server exposes all nine Recall operations:
+The separately configured `recall-memory` server exposes every Recall operation:
 
 - `memory_search`
 - `memory_hybrid_search`
@@ -84,6 +84,7 @@ The separately configured `recall-memory` server exposes all nine Recall operati
 - `memory_add`
 - `memory_stats`
 - `loa_show`
+- `memory_show`
 - `memory_dump`
 - `decision_update`
 
@@ -93,7 +94,7 @@ An existing explicit `exposure` preference is preserved. A saved `directTools` v
 
 On the first Pi session after a new server is configured, the adapter exposes its `mcp` proxy while it builds the metadata cache.
 
-The direct tool names register on the next Pi reload or restart; all nine operations remain reachable through the proxy during that warm-up session.
+The direct tool names register on the next Pi reload or restart; all operations remain reachable through the proxy during that warm-up session.
 
 The server and CLI use the same SQLite store.
 

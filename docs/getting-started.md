@@ -142,9 +142,9 @@ Then **open a new session in your agent**. What happens next depends on the host
 
 The server is named `recall-memory`. The spawned command is the `recall-mcp` binary (installer-managed Claude entries typically run `bun run <path-to-recall-mcp>` and pass `env.RECALL_DB_PATH`).
 
-It exposes nine tools against the same SQLite file as the CLI:
+It exposes ten tools against the same SQLite file as the CLI:
 
-`memory_search`, `memory_hybrid_search`, `memory_recall`, `context_for_agent`, `memory_add`, `memory_stats`, `loa_show`, `memory_dump`, `decision_update`
+`memory_search`, `memory_hybrid_search`, `memory_show`, `memory_recall`, `context_for_agent`, `memory_add`, `memory_stats`, `loa_show`, `memory_dump`, `decision_update`
 
 Per-host registration:
 
