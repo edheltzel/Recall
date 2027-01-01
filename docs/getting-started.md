@@ -2,7 +2,13 @@
 
 # Getting Started
 
-This is the first-run tutorial for Recall: install it, find the database, start a session, and see how MCP, hooks, and skills get wired. For prerequisites, uninstall, and environment variables see [Installation](installation.md). For every flag see the [CLI Reference](cli-reference.md).
+Set up Recall, persistent memory for coding agents, and search your first saved session.
+
+Recall gives your agents episodic memory: a searchable record of past sessions, covering what was said, when, with which coding agent, and in which project. Depending on the coding agent, Recall saves messages, summaries, or both. See the [capability table](https://github.com/edheltzel/Recall#roadmap) for what each agent supports.
+
+You can also add saved notes when there's something you want to keep. For example, `recall add decision "Use SQLite" -w "Zero-config, local-first"` saves a decision and its reason. Your agent can save the same kinds of notes with `memory_add`. Recall can also extract decisions, learnings, and breadcrumbs from sessions by itself.
+
+This tutorial covers installing Recall, finding the database, starting a session, and seeing how MCP, hooks, and skills get wired. For prerequisites, uninstall, and environment variables see [Installation](installation.md). For every flag see the [CLI Reference](cli-reference.md).
 
 Recall ships two binaries: `recall` (CLI) and `recall-mcp` (MCP server). The MCP server name is `recall-memory`. Do not rename them.
 
