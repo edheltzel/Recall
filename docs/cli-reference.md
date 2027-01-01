@@ -205,6 +205,7 @@ recall browse                           # Read-only terminal dashboard (plain li
 recall recent                           # Recent records across all tables
 recall recent decisions                 # Recent decisions only
 recall show decisions 5                 # Full record for decision #5
+recall show decisions 5 --source        # Also the conversation passage it came from
 recall stats                            # Database statistics
 recall browse                           # Read-only terminal dashboard
 recall browse -p myproject              # Same dashboard, one project
@@ -213,7 +214,7 @@ recall doctor                           # Health check all subsystems
 
 `recall recent` accepts any table name: `messages`, `decisions`, `learnings`, `breadcrumbs`, `loa`, `sessions`, `docs`, `telos`.
 
-`recall show` displays the full record for a single row. The first argument is the table name, the second is the row ID.
+`recall show` displays the full record for a single row. The first argument is the table name, the second is the row ID. `--source` adds the passage in the originating session that best matches the record's wording, or says why there is none. The MCP equivalent is [`memory_show`](mcp-tools.md#memory_show).
 
 `recall browse` is a read-only dashboard: `1`–`5` or `←`/`→` switch table, `↑`/`↓` or `j`/`k` move, `/` starts a filter (`enter` keeps it, `esc` clears it), `enter` opens a row, `q` quits. It fits the terminal height and redraws on resize. It never writes. Piped or non-terminal output prints the decision list instead of taking over the screen. The web dashboard stays tracked in [#221](https://github.com/edheltzel/Recall/issues/221).
 

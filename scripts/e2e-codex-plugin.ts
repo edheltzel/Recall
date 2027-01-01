@@ -580,6 +580,7 @@ stream_max_retries = 0
         'memory_hybrid_search',
         'memory_recall',
         'memory_search',
+        'memory_show',
         'memory_stats',
       ];
       const listed = (await client.listTools()).tools.map(tool => tool.name).sort();
@@ -681,6 +682,7 @@ stream_max_retries = 0
 
       const calls: Array<[string, Record<string, unknown>]> = [
         ['loa_show', { id: loaId }],
+        ['memory_show', { table: 'loa', id: loaId }],
         ['memory_search', { query: 'native Codex plugin', project: 'Recall-e2e' }],
         ['memory_hybrid_search', { query: 'portable plugin memory', project: 'Recall-e2e' }],
         ['memory_recall', { project: 'Recall-e2e', limit: 10 }],

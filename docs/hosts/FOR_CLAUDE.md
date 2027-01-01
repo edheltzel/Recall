@@ -106,6 +106,10 @@ After dumping, open a new session and use `memory_search` to query the dumped co
 
 Get database statistics (record counts, database size).
 
+### memory_show
+
+Open a search result in full, with the conversation it came from: `memory_show({ table: "decisions", id: 12 })`. Use it before relying on a remembered decision.
+
 ### loa_show
 
 Show a full LoA entry (Automatic-capture or Curated). The body is the extract column, not proof Fabric ran.

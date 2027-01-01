@@ -26,6 +26,7 @@ const mcpTools = [
   'memory_hybrid_search',
   'memory_recall',
   'memory_search',
+  'memory_show',
   'memory_stats',
 ];
 

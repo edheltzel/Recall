@@ -65,6 +65,7 @@ import {
 	getStats,
 	vectorRowContentProvenance,
 } from "./lib/memory.js";
+import { showRecord } from "./lib/record-source.js";
 import type { LifecycleSearchReadiness } from "./lib/lifecycle-search.js";
 import {
 	blobToEmbedding,
@@ -472,10 +473,35 @@ const server = new McpServer({
 	version: VERSION,
 });
 
+// Tool: memory_show - Open one search result in full, with its source
+server.tool(
+	"memory_show",
+	"Open one search result: the full record plus the conversation passage it came from. Use it to check a remembered decision before relying on it. A result printed as [decisions#12] is table 'decisions', id 12.",
+	{
+		table: z.enum(SEARCH_TABLES).describe("Table name from the search result"),
+		id: z.number().int().describe("Record id from the search result"),
+	},
+	async ({ table, id }) => {
+		try {
+			const shown = showRecord(table, id);
+			if (!shown) {
+				return { content: [{ type: "text", text: `${table}#${id} not found` }], isError: true };
+			}
+			bumpAccess([{ table, id }]);
+			return { content: [{ type: "text", text: shown.text }] };
+		} catch (err) {
+			return {
+				content: [{ type: "text", text: `Show error: ${err instanceof Error ? err.message : String(err)}` }],
+				isError: true,
+			};
+		}
+	},
+);
+
 // Tool: memory_search - Full-text search across all memory
 server.tool(
 	"memory_search",
-	"Search memory using FTS5 full-text search. Use this BEFORE asking the user to repeat anything. Searches across messages, LoA entries, decisions, learnings, and breadcrumbs.",
+	"Search memory using FTS5 full-text search. Use this BEFORE asking the user to repeat anything. Searches across messages, LoA entries, decisions, learnings, and breadcrumbs. Results are previews: open one with memory_show.",
 	{
 		query: z
 			.string()

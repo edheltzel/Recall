@@ -326,8 +326,9 @@ program
 program
   .command('show <table> <id>')
   .description('Show full details of a record')
-  .action((table, id) => {
-    runShow(table, parseInt(id, 10));
+  .option('--source', 'Also show the conversation passage the record came from')
+  .action((table, id, options) => {
+    runShow(table, parseInt(id, 10), options.source);
     closeDb();
   });
 

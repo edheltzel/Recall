@@ -33,7 +33,7 @@ Plugin-state detection fails closed. A missing `~/.claude/plugins/installed_plug
 
 MCP is the primary cross-host seam.
 
-The plugin exposes all nine Recall operations: `memory_search`, `memory_hybrid_search`, `memory_recall`, `context_for_agent`, `memory_add`, `memory_stats`, `loa_show`, `memory_dump`, and `decision_update`.
+The plugin exposes every Recall operation: `memory_search`, `memory_hybrid_search`, `memory_show`, `memory_recall`, `context_for_agent`, `memory_add`, `memory_stats`, `loa_show`, `memory_dump`, and `decision_update`.
 
 They query and write the same SQLite store as the CLI.
 
@@ -44,7 +44,7 @@ The bundled `.mcp.json` carries no `env` block, so the server resolves its datab
 An existing Recall install keeps working. It also keeps its own copies of what the plugin now ships, and Claude does **not** resolve that for you:
 
 - **Skills.** `~/.claude/skills/do-recall-*` and the plugin's nine skills both load.
-- **MCP.** Claude namespaces plugin components, so the plugin registers as `plugin:recall:recall-memory` while a user-scope `recall-memory` keeps its own name. Both connect, and the same nine tools are exposed twice from two processes.
+- **MCP.** Claude namespaces plugin components, so the plugin registers as `plugin:recall:recall-memory` while a user-scope `recall-memory` keeps its own name. Both connect, and the same tools are exposed twice from two processes.
 
 Claude collapses the two MCP entries only when they resolve to an identical command and environment. `install.sh` writes `bun run <path>` plus an `env` block, so a real existing install always duplicates.
 
@@ -121,7 +121,7 @@ The following are unresolved rather than guessed:
 - Remote marketplace publication, update, and release ownership.
 - The installed plugin-cache path as a durable runtime dependency.
 
-None of these block the nine MCP operations or the skill surface.
+None of these block the MCP operations or the skill surface.
 
 ## Maintaining the package
 
