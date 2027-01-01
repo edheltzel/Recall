@@ -9,7 +9,9 @@
 
 # Recall
 
-Recall gives your coding agent a memory that survives between sessions.
+Recall gives your agents episodic memory: a searchable record of past sessions, covering what was said, when, with which coding agent, and in which project.
+
+Recall stores this in a local SQLite file, so your agents have persistent memory from one session to the next. Depending on the coding agent, it saves messages, summaries, or both. You and your agents can also add saved notes on purpose, such as a decision and the reason for it.
 
 - **Nothing to remember to do.** Supported hosts capture sessions automatically.
 - **One local file.** Everything lives in a SQLite database on your machine; search needs no API key.
@@ -212,7 +214,7 @@ Jev is optional; see [Optional: Jev and harness config](#optional-jev-and-harnes
 
 ## What You Get
 
-- **Auto-captured session memory** — Claude Stop shells `recall capture` and still extracts; Codex, Grok, omp, and Pi shutdown call the same door; OpenCode stays on its markdown drop; JCode calls it only when text is supplied
+- **Episodic memory from auto-captured sessions** — Claude Stop shells `recall capture` and still extracts; Codex, Grok, omp, and Pi shutdown call the same door; OpenCode stays on its markdown drop; JCode calls it only when text is supplied
 - **MCP server (`recall-mcp`)** — `memory_search`, `memory_hybrid_search`, `memory_recall`, `memory_add`, `memory_dump`, `context_for_agent` exposed to your agent mid-session. `memory_search` supports `table` hard filters and `bias_type` soft boosts.
 - **Hybrid search** — FTS5 keyword search + optional Ollama embeddings, fused via Reciprocal Rank Fusion. Lose Ollama, lose nothing — keyword path keeps working. Type targeting (`table` / `bias_type`) is a keyword-path feature — see [Search Strategies](#search-strategies).
 - **Tiered RecallStart (v0.7.0+)** — resolved L0 identity + L1 top 12 records ranked by importance, with 4 reserved slots for curated Library of Alexandria entries. L2/L3 fetched on demand
@@ -222,7 +224,7 @@ Jev is optional; see [Optional: Jev and harness config](#optional-jev-and-harnes
 - **Cross-host ingestion** — Claude, Codex, Grok, omp, Pi, and supplied-text JCode write ambient text through `recall capture`. OpenCode keeps its drop-and-batch path. One database remains searchable from every connected host
 - **Library of Alexandria** — Automatic-capture LoA from session extract (importance 6, excluded from reserved L1 LoA slots). Curated LoA from `recall loa` / dump via the `fabric` Extractor (`extract_wisdom`); default importance 8, reserved L1 slots. Optional per-path Extractor config: [architecture](docs/architecture.md#extractor-config)
 - **TELOS interview** — `/do-recall-telos` captures your TELOS by interview and checks in on it later; `recall telos add|update|list|show|search` read and write the same `telos` table. Old TELOS markdown can be imported once with `recall telos import --dir <path>`
-- **Breadcrumbs, decisions, learnings** — three structured record types for non-session memory, addable from CLI (`recall add`), MCP (`memory_add`), or the `do-recall-add` agent skill
+- **Saved notes: breadcrumbs, decisions, learnings** — three structured record types you or your agent can add from the CLI (`recall add`), MCP (`memory_add`), or the `do-recall-add` agent skill
 - **Codebase scouting** — `/do-recall-scout [focus]` produces a memory-first scout report (repo map, key paths, tests, risks, next steps) for orienting in an unfamiliar repo, with a strict no-secrets boundary and chat-only-by-default output
 - **Benchmark harness** — `recall benchmark run B` measures wake-up context efficiency against locked baselines so regressions are visible
 - **Onboarding** — `recall onboard` runs a 7-question interview that writes your L0 identity file
