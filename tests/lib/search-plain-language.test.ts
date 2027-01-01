@@ -57,6 +57,15 @@ describe('plain-language search', () => {
     expect(contents(searchClosest('which C# wombat importer?').results)).toContain('Port the importer');
   });
 
+  test('a versioned name is not the letter c and a number', () => {
+    const ids = [
+      addBreadcrumb({ content: 'Upgrade to C++17', importance: 5 }),
+      addBreadcrumb({ content: 'A vitamin C 17 mg supplement', importance: 5 }),
+    ];
+    for (const query of ['C++17', '"C++17"']) expect(contents(search(query))).toEqual(['Upgrade to C++17']);
+    for (const id of ids) getDb().prepare('DELETE FROM breadcrumbs WHERE id = ?').run(id);
+  });
+
   test('a question whose only telling word is C++ still finds it, and only it', () => {
     const { results, closest } = searchClosest('How did we use C++?');
     expect(closest).toBe(true);
