@@ -587,6 +587,15 @@ describe('vector index and marker (issue #241)', () => {
     await runRepair({ execute: true, reindex: false }, downDeps);
     expect(index()).toEqual({ rows: 1, legacy: true });
 
+    // A vector the new index rejects: the rebuild fails and must leave the old index whole.
+    const bad = addDecision({ decision: 'This row holds a truncated vector', status: 'active' });
+    getDb().prepare(
+      `INSERT INTO embeddings (source_table, source_id, model, dimensions, embedding) VALUES ('decisions', ?, ?, ?, ?)`
+    ).run(bad, EMBEDDING_MODEL, EMBEDDING_DIMENSIONS, Buffer.alloc(4));
+    expect((await runRepair({ execute: true }, downDeps))!.vectorIndex?.status).toBe('failed');
+    expect(index()).toEqual({ rows: 1, legacy: true });
+    getDb().prepare('DELETE FROM decisions WHERE id = ?').run(bad);
+
     await runRepair({ execute: true }, downDeps);
     expect(index()).toEqual({ rows: 1, legacy: false });
     expect(vecIndexHealth(getDb()).inSync).toBe(true);
@@ -612,15 +621,20 @@ describe('vector index and marker (issue #241)', () => {
       const child = Bun.spawn(
         ['bun', join(import.meta.dir, '../../src/index.ts'), 'dump', 'Redump', '--skip-fabric', '--stdin'],
         {
-          env: { ...process.env, HOME: home, OLLAMA_URL: `http://localhost:${ollama.port}`, EMBEDDING_MODEL },
-          stdin: new Blob([JSON.stringify({
-            contract: 1, harness: 'codex', session_id: sessionId, project: 'recall-test',
-            messages: [{ role: 'assistant', content, timestamp: '2026-08-12T12:00:01.000Z' }],
-          })]),
+          env: {
+            ...process.env, HOME: home, RECALL_HOME: join(home, 'recall'),
+            OLLAMA_URL: `http://localhost:${ollama.port}`, EMBEDDING_MODEL,
+          },
+          stdin: 'pipe',
           stdout: 'ignore',
           stderr: 'pipe',
         },
       );
+      child.stdin.write(JSON.stringify({
+        contract: 1, harness: 'codex', session_id: sessionId, project: 'recall-test',
+        messages: [{ role: 'assistant', content, timestamp: '2026-08-12T12:00:01.000Z' }],
+      }));
+      await child.stdin.end();
       const stderr = await new Response(child.stderr).text();
       expect({ code: await child.exited, stderr }).toMatchObject({ code: 0 });
     };
