@@ -9,11 +9,11 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
 import { join } from 'path';
 
 const SUITES_AVAILABLE = [
-  { id: 'A', name: 'Cross-session recall', status: 'planned' },
+  { id: 'A', name: 'Cross-session recall', status: 'built' },
   { id: 'B', name: 'Token efficiency', status: 'built' },
   { id: 'C', name: 'Precision under noise', status: 'built' },
   { id: 'D', name: 'Structured-knowledge fidelity', status: 'planned' },
-  { id: 'E', name: 'Real-world replay', status: 'planned' },
+  { id: 'E', name: 'Replay', status: 'built' },
   { id: 'F', name: 'Search latency', status: 'built' },
 ] as const;
 
