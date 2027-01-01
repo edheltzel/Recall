@@ -28,11 +28,13 @@ export type SemanticBackend = "none" | "knn" | "bruteforce";
 export function formatHybridModeNote(
 	embeddingsAvailable: boolean,
 	semanticBackend: SemanticBackend,
+	closest = false,
 ): string {
 	const backendNote = `semantic backend: ${semanticBackend}`;
+	const keywordNote = closest ? "; no record has every word, so these are the closest" : "";
 	return embeddingsAvailable
-		? `(hybrid: FTS5 + embeddings; ${backendNote})`
-		: `(keyword-only: embeddings unavailable; ${backendNote})`;
+		? `(hybrid: FTS5 + embeddings; ${backendNote}${keywordNote})`
+		: `(keyword-only: embeddings unavailable; ${backendNote}${keywordNote})`;
 }
 
 /** A single hybridSearch result — mirrors the shape hybridSearch() returns. */
@@ -103,10 +105,10 @@ export function formatHybridResults(results: HybridSearchResult[]): string {
  * Build the response + metrics line for a global zero-keyword-hit query after
  * the hybrid fallback has run.
  *
- * - hybrid returned matches → label them as semantic, log the real count.
- * - hybrid returned nothing (e.g. embeddings unavailable, so hybrid degrades to
- *   the same empty FTS set) → return the honest empty result. Never claim
- *   semantic matches that don't exist.
+ * - keyword half returned partial matches (`closest`) → say no record has every
+ *   word. Each line carries its own [FTS]/[VEC] tag.
+ * - only the semantic tier matched → call them semantic matches.
+ * - hybrid returned nothing → return the honest empty result.
  *
  * Both carry the mode note, so an empty answer from a keyword-only search is
  * distinguishable from one the semantic tier also came up empty on (#241).
@@ -115,10 +117,14 @@ export function buildHybridFallbackOutcome(
 	query: string,
 	hybridResults: HybridSearchResult[],
 	modeNote: string,
+	closest: boolean,
 ): SearchFallbackOutcome {
 	if (hybridResults.length > 0) {
+		const heading = closest
+			? `No record has every word of "${query}"; showing the closest matches`
+			: `No exact keyword hits for "${query}"; showing semantic matches`;
 		return {
-			text: `No exact keyword hits for "${query}"; showing semantic matches ${modeNote}:\n\n${formatHybridResults(hybridResults)}`,
+			text: `${heading} ${modeNote}:\n\n${formatHybridResults(hybridResults)}`,
 			logTool: "memory_search:hybrid-fallback",
 			logCount: hybridResults.length,
 		};

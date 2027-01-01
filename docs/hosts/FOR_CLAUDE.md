@@ -29,7 +29,7 @@ memory_search({ query: "database choice", bias_type: "decisions" })  // decision
 
 Bias quick picks: `decisions` for “what did we decide,” `learnings` for “what did we learn,” `breadcrumbs` for “where did we leave off,” `loa` for LoA extracts (Automatic-capture or Curated), `messages` for raw conversation traces.
 
-Lead with global search — leave `table` unset so a phrasing mismatch still finds the record. A global query with zero keyword hits auto-falls back to semantic search (labeled `showing semantic matches:`); set `table` only when you intentionally want to scope to one type and accept an empty result if nothing matches there.
+Lead with global search — leave `table` unset so a phrasing mismatch still finds the record. Plain sentences, file paths and punctuation are safe to search. When no record has every word, the answer is labelled `showing the closest matches`: read those as leads, not as proof that something was decided. Set `table` when you want one type only.
 
 ### memory_hybrid_search
 

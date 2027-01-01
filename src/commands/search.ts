@@ -2,6 +2,7 @@
 
 import {
   search,
+  searchClosest,
   getLastSearchErrors,
   bumpAccess,
   SEARCH_TABLES,
@@ -28,13 +29,17 @@ export function runSearch(query: string, options: SearchOptions): void {
     return;
   }
 
-  const results = search(query, {
+  const searchOptions = {
     project: options.project,
     table: options.table,
     biasType: options.biasType as SearchTable | undefined,
     limit: options.limit || 20,
     includeDuplicates: options.includeDuplicates
-  });
+  };
+  // The JSON contract is a bare array with no room to say "closest", so it stays exact.
+  const { results, closest } = options.json
+    ? { results: search(query, searchOptions), closest: false }
+    : searchClosest(query, searchOptions);
   const searchErrors = getLastSearchErrors();
   for (const error of searchErrors) console.error(error);
 
@@ -63,7 +68,9 @@ export function runSearch(query: string, options: SearchOptions): void {
   // Bump-on-use (issue #153): these results are surfaced to the user.
   bumpAccess(results);
 
-  console.log(`Found ${results.length} result(s):\n`);
+  console.log(closest
+    ? `No record has every word. Showing the ${results.length} closest:\n`
+    : `Found ${results.length} result(s):\n`);
 
   for (const result of results) {
     const preview = result.content.length > 100

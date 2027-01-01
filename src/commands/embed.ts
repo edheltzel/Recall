@@ -6,7 +6,7 @@ import { writeEmbeddingMarker } from '../lib/embedding-marker.js';
 import { reindexVec, isVecAvailable } from '../db/vec.js';
 import { notMarkedDuplicateSql } from '../lib/dedup.js';
 import { embeddingTextFor, EMBED_SOURCES, MIN_EMBED_TEXT_LENGTH } from '../lib/repair.js';
-import { search as ftsSearch, vectorRowContentProvenance } from '../lib/memory.js';
+import { searchClosest, vectorRowContentProvenance } from '../lib/memory.js';
 import { formatProvenanceTag } from './provenance-display.js';
 import { runSearch } from './search.js';
 import { publishedEmbeddingSql, publishedRecordTable } from '../lib/published-records.js';
@@ -445,8 +445,8 @@ export async function runHybridSearch(query: string, options: { table?: string; 
     console.error(`Error: Embedding service not available at ${serviceStatus.url}`);
     console.error('Falling back to keyword-only search...\n');
     // Fall back to FTS5 only
-    const ftsResults = ftsSearch(query, { table: options.table === 'loa_entries' ? 'loa' : options.table, limit });
-    console.log(`Keyword search results (${ftsResults.length}) ${formatHybridModeNote(false, 'none')}:\n`);
+    const { results: ftsResults, closest } = searchClosest(query, { table: options.table === 'loa_entries' ? 'loa' : options.table, limit });
+    console.log(`Keyword search results (${ftsResults.length}) ${formatHybridModeNote(false, 'none', closest)}:\n`);
     for (const r of ftsResults) {
       const provenanceTag = formatProvenanceTag(r.provenance, options.showProvenance);
       console.log(`[${r.table} #${r.id}] ${r.content?.slice(0, 80)}...${provenanceTag}`);
@@ -454,14 +454,14 @@ export async function runHybridSearch(query: string, options: { table?: string; 
     return;
   }
 
-  console.log(`Hybrid search for: "${query}" ${formatHybridModeNote(true, 'bruteforce')}\n`);
+  console.log(`Hybrid search for: "${query}"\n`);
   console.log('Running keyword search (FTS5)...');
 
   // 1. FTS5 keyword search
   const ftsTable = options.table === 'loa_entries' ? 'loa' : options.table;
-  const ftsResults = ftsSearch(query, { table: ftsTable, limit: limit * 2 }); // Get more for fusion
+  const { results: ftsResults, closest } = searchClosest(query, { table: ftsTable, limit: limit * 2 }); // Get more for fusion
 
-  console.log(`  Found ${ftsResults.length} keyword matches`);
+  console.log(`  Found ${ftsResults.length} ${closest ? 'partial ' : ''}keyword matches`);
 
   // 2. Semantic search
   console.log('Running semantic search (embeddings)...');
@@ -507,7 +507,8 @@ export async function runHybridSearch(query: string, options: { table?: string; 
     .slice(0, limit);
 
   // Display results with source indicators
-  console.log(`Top ${sortedResults.length} hybrid results:\n`);
+  const partialNote = closest ? '; no record has every word, so keyword matches are partial' : '';
+  console.log(`Top ${sortedResults.length} hybrid results (semantic backend: bruteforce${partialNote}):\n`);
   console.log('Score   | Source      | Preview');
   console.log('--------|-------------|' + '-'.repeat(60));
 

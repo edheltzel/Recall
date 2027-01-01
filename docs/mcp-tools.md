@@ -16,13 +16,15 @@ Use `table` when you need a **hard filter** to one record type. Use `bias_type` 
 
 | Name | Type | Required | Default | Description |
 |------|------|----------|---------|-------------|
-| query | string | yes | — | Search query. FTS5 supports `AND`, `OR`, `NOT`, `prefix*`, `"exact phrase"` |
+| query | string | yes | — | Keywords or a plain sentence. FTS5 operators work: `AND`, `OR`, `NOT`, `prefix*`, `"exact phrase"` |
 | project | string | no | — | Filter results to a specific project name |
 | table | string | no | — | Hard-filter search to one table: `messages`, `loa`, `decisions`, `learnings`, `breadcrumbs` |
 | bias_type | string | no | — | Softly boost one table type in ranking without filtering other matches. Same allowed values as `table`; prefer `table` when you need only one type. |
 | limit | number | no | 10 | Maximum number of results to return |
 
-**Returns:** Matching records as text: table, id, project, created time, a content preview, and Record Provenance (`verbatim`, `user_authored`, `extracted`, `derived`, or `unknown` for legacy rows that predate provenance). A global query with zero keyword hits and no `table` filter retries hybrid search.
+**Returns:** Matching records as text: table, id, project, created time, a content preview, and Record Provenance (`verbatim`, `user_authored`, `extracted`, `derived`, or `unknown` for legacy rows that predate provenance).
+
+Every word must appear in a record for it to match. When no record qualifies, the tool returns the closest matches instead and says so: records that share some of the words, plus semantic matches when an embedding service is running and no `table` is set. A query written with FTS5 syntax, including a column filter such as `decision:bun`, is taken literally: its keywords are never loosened, and a miss can only be followed by results labelled as semantic matches. Text that is not valid FTS5, such as a question mark or a file path, is searched as plain words.
 
 ```js
 // Only decisions
@@ -49,6 +51,8 @@ Combined keyword + semantic search, unless `~/.agents/Recall/config.json` has a 
 | limit | number | no | 10 | Maximum number of results to return |
 
 **Returns:** Formatted text. The default hybrid path includes fused relevance scores and Record Provenance; configured query harnesses return their selected mode's output.
+
+The default hybrid path, and the fallback `memory_search` uses when nothing matches exactly, also name the semantic backend that ran, even when nothing was found: `knn` (the vector index), `bruteforce` (a scan of every embedding) or `none` (semantic search could not run, so only keywords were checked).
 
 ```js
 memory_hybrid_search({ query: "how did we handle rate limiting", project: "my-app" })

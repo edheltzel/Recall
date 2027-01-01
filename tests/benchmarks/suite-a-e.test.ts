@@ -92,12 +92,12 @@ test('Suite A reports both question forms with ratios in range', async () => {
     expect(sample.value).toBeGreaterThanOrEqual(0);
     expect(sample.value).toBeLessThanOrEqual(1);
   }
-  // Sentences carry punctuation search() cannot parse, and the report must say so.
+  // Every question must run, whatever punctuation it carries.
   const errors = (name: string, form: string) =>
-    result.samples.find((s) => s.name === name && s.scope.endsWith(`ask=${form}`))!.value;
+    result.samples.find((s) => s.name === name && s.scope?.endsWith(`ask=${form}`))!.value;
   for (const name of ['query_error', 'false_hit_query_error']) {
     expect(errors(name, 'keywords')).toBe(0);
-    expect(errors(name, 'question')).toBe(1);
+    expect(errors(name, 'question')).toBe(0);
   }
 });
 
@@ -107,5 +107,5 @@ test('Suite E asks from the session right after each decision', async () => {
   // The newest decision of default importance always fits in session start.
   expect(startHelp?.value).toBe(1);
   expect(startHelp?.unit).toBe(`ratio (n=${TOPICS.length})`);
-  expect(result.samples.find((s) => s.name === 'search_query_error')?.value).toBe(1);
+  expect(result.samples.find((s) => s.name === 'search_query_error')?.value).toBe(0);
 });

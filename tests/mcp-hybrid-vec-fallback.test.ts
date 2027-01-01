@@ -384,6 +384,7 @@ describe('hybridSearch sqlite-vec semantic backends (issues #146/#148)', () => {
     expect(formatHybridModeNote(true, 'knn')).toBe('(hybrid: FTS5 + embeddings; semantic backend: knn)');
     expect(formatHybridModeNote(true, 'bruteforce')).toBe('(hybrid: FTS5 + embeddings; semantic backend: bruteforce)');
     expect(formatHybridModeNote(false, 'none')).toBe('(keyword-only: embeddings unavailable; semantic backend: none)');
+    expect(formatHybridModeNote(false, 'none', true)).toContain('no record has every word');
   });
 
   test('zero-hit labels over an EMPTY embeddings table: knn stays "knn", brute-force stays "bruteforce"', async () => {

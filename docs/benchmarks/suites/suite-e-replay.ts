@@ -7,7 +7,7 @@
 // the sessions that had happened by then.
 
 import { gatherContext } from '../../../hooks/lib/session-start-context.js';
-import { getLastSearchErrors, search } from '../../../src/lib/memory.js';
+import { getLastSearchErrors, searchClosest } from '../../../src/lib/memory.js';
 import { estimateTokens, type MetricSample, type SuiteResult } from '../types.js';
 import {
   buildScenario,
@@ -48,7 +48,7 @@ export async function runSuiteE(options: SuiteEOptions = {}): Promise<SuiteResul
         const gap = index + 1 - record.currentIndex;
         if (!GAPS.includes(gap)) continue;
         const context = gatherContext();
-        const results = search(topic.question, { project: SCENARIO_PROJECT, limit: K });
+        const { results } = searchClosest(topic.question, { project: SCENARIO_PROJECT, limit: K });
         const failed = getLastSearchErrors().length > 0;
         const { current, stale } = rankAnswers(results, topic, record);
         const start = context.includes(topic.current.decision);

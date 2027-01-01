@@ -46,9 +46,11 @@ import { z } from "zod";
 import { getDb, initDb, getDbPath } from "./db/connection.js";
 import {
 	search,
+	searchClosest,
 	getLastSearchReadiness,
 	bumpAccess,
 	SEARCH_TABLES,
+	type SearchTable,
 	recentMessages,
 	recentDecisions,
 	recentLearnings,
@@ -283,7 +285,7 @@ function lifecycleReadinessMessage(
  */
 export async function hybridSearch(
 	query: string,
-	options: { project?: string; limit?: number },
+	options: { project?: string; limit?: number; biasType?: SearchTable },
 ): Promise<{
 	results: Array<{
 		table: string;
@@ -296,13 +298,16 @@ export async function hybridSearch(
 	embeddingsAvailable: boolean;
 	semanticBackend: SemanticBackend;
 	readiness: LifecycleSearchReadiness;
+	/** No record had every word, so the keyword half holds partial matches. */
+	closest: boolean;
 }> {
 	const db = getDb();
 	const limit = options.limit || 10;
 
 	// 1. FTS5 keyword search
-	const ftsResults = search(query, {
+	const { results: ftsResults, closest } = searchClosest(query, {
 		project: options.project,
+		biasType: options.biasType,
 		limit: limit * 2,
 	});
 	const readiness = getLastSearchReadiness();
@@ -403,7 +408,7 @@ export async function hybridSearch(
 		// Bump-on-use (issue #153): only the final returned set, never the
 		// limit*2 candidate pool that fed search() above.
 		bumpAccess(results);
-		return { results, embeddingsAvailable, semanticBackend, readiness };
+		return { results, embeddingsAvailable, semanticBackend, readiness, closest };
 	}
 
 	// FTS only fallback. Run the single ranked list through RRF so `score` carries
@@ -432,7 +437,7 @@ export async function hybridSearch(
 
 	// Bump-on-use (issue #153): only the final returned set.
 	bumpAccess(ftsOnly);
-	return { results: ftsOnly, embeddingsAvailable, semanticBackend, readiness };
+	return { results: ftsOnly, embeddingsAvailable, semanticBackend, readiness, closest };
 }
 
 // Ensure DB exists
@@ -523,7 +528,12 @@ server.tool(
 	},
 	async ({ query, project, table, bias_type, limit }) => {
 		try {
-			const results = search(query, { project, table, biasType: bias_type, limit });
+			// A global miss retries below with the semantic tier; a table filter
+			// stays inside its table and shows that table's closest matches.
+			const searchOptions = { project, biasType: bias_type, limit };
+			const { results, closest } = table
+				? searchClosest(query, { ...searchOptions, table })
+				: { results: search(query, searchOptions), closest: false };
 			const readiness = getLastSearchReadiness();
 			const readinessMessage = lifecycleReadinessMessage(readiness);
 			if (readinessMessage && results.length === 0 && table) {
@@ -536,16 +546,18 @@ server.tool(
 
 			// Zero keyword hits on a GLOBAL query: retry via hybrid/semantic search
 			// so a phrasing mismatch never silently returns nothing (#39). A hard
-			// `table` filter is respected — narrowing means the honest empty result.
+			// `table` filter is respected — narrowing never widens to other tables.
 			if (shouldFallbackToHybrid(results.length, table)) {
 				const hybrid = await hybridSearch(query, {
 					project,
+					biasType: bias_type,
 					limit,
 				});
 				const outcome = buildHybridFallbackOutcome(
 					query,
 					hybrid.results,
 					formatHybridModeNote(hybrid.embeddingsAvailable, hybrid.semanticBackend),
+					hybrid.closest,
 				);
 				const hybridReadiness = lifecycleReadinessMessage(hybrid.readiness);
 				logMemoryUsage(outcome.logTool, query, outcome.logCount, project);
@@ -586,7 +598,7 @@ server.tool(
 				content: [
 					{
 						type: "text",
-						text: `${readinessMessage ? `${readinessMessage}\n\n` : ""}Found ${results.length} results for "${query}":\n\n${formatted}`,
+						text: `${readinessMessage ? `${readinessMessage}\n\n` : ""}${foundLine(results.length, query, closest)}\n\n${formatted}`,
 					},
 				],
 			};
@@ -603,6 +615,12 @@ server.tool(
 		}
 	},
 );
+
+function foundLine(count: number, query: string, closest: boolean): string {
+	return closest
+		? `No record has every word of "${query}"; showing the ${count} closest:`
+		: `Found ${count} results for "${query}":`;
+}
 
 async function semanticPreview(query: string, limit: number): Promise<{ error: string } | { lines: string[] }> {
 	try {
@@ -644,16 +662,16 @@ server.tool(
 				return { content: [{ type: "text", text: semantic.lines.join("\n") || `No semantic results for: "${query}"` }] };
 			}
 			if (harness.mode === 'keyword') {
-				const results = search(query, { project, limit });
+				const { results, closest } = searchClosest(query, { project, limit });
 				logMemoryUsage("memory_hybrid_search", query, results.length, project);
 				if (results.length === 0) {
 					return { content: [{ type: "text", text: `No results found for: "${query}"` }] };
 				}
 				bumpAccess(results);
 				const formatted = results.map((r) => `[${r.table}#${r.id}] ${r.content.slice(0, 200)}`).join("\n");
-				return { content: [{ type: "text", text: `Found ${results.length} keyword results for "${query}":\n\n${formatted}` }] };
+				return { content: [{ type: "text", text: `${foundLine(results.length, query, closest)}\n\n${formatted}` }] };
 			}
-			const { results, embeddingsAvailable, semanticBackend, readiness } = await hybridSearch(query, {
+			const { results, embeddingsAvailable, semanticBackend, readiness, closest } = await hybridSearch(query, {
 				project,
 				limit,
 			});
@@ -665,6 +683,7 @@ server.tool(
 			const modeNote = formatHybridModeNote(
 				embeddingsAvailable,
 				semanticBackend,
+				closest,
 			);
 
 			if (results.length === 0) {
@@ -1206,17 +1225,17 @@ server.tool(
 				};
 			}
 			if (harness.mode === 'keyword') {
-				const keywordHits = search(agent_task, { project, limit: 5 });
+				const { results: keywordHits, closest } = searchClosest(agent_task, { project, limit: 5 });
 				logMemoryUsage("context_for_agent", agent_task, keywordHits.length, project);
 				const lines = keywordHits.map((r) => `- [${r.table}#${r.id}] ${r.content.slice(0, 150)}`);
 				return {
 					content: [{
 						type: "text",
-						text: `## Agent Context (INCLUDE IN AGENT PROMPT)\n\n**Search Mode:** keyword\n\n${lines.join("\n") || "### No relevant memory found"}`,
+						text: `## Agent Context (INCLUDE IN AGENT PROMPT)\n\n**Search Mode:** keyword${closest ? ", closest matches" : ""}\n\n${lines.join("\n") || "### No relevant memory found"}`,
 					}],
 				};
 			}
-			const { results: hybridResults, embeddingsAvailable, readiness } =
+			const { results: hybridResults, embeddingsAvailable, readiness, closest } =
 				await hybridSearch(agent_task, { project, limit: 5 });
 			const readinessMessage = lifecycleReadinessMessage(readiness);
 
@@ -1234,8 +1253,12 @@ server.tool(
 			// Check for relevant decisions
 			const decisions = recentDecisions(3, project);
 
-			// Determine if Brave search is recommended
-			const needsBrave = detectBraveNeed(agent_task, hybridResults.length);
+			// Determine if Brave search is recommended. Keyword results that share
+			// only some of the task's words are not evidence that memory covers it.
+			const needsBrave = detectBraveNeed(
+				agent_task,
+				closest && hybridResults.every((r) => r.source === "fts") ? 0 : hybridResults.length,
+			);
 
 			// Build context output
 			const searchMode = embeddingsAvailable
@@ -1248,7 +1271,7 @@ server.tool(
 			}
 
 			if (hybridResults.length > 0) {
-				output += `### Relevant Memory (${hybridResults.length} matches)\n`;
+				output += `### ${closest ? "Closest" : "Relevant"} Memory (${hybridResults.length} matches${closest ? ", none has every word of the task" : ""})\n`;
 				for (const r of hybridResults) {
 					const sourceTag =
 						r.source === "both" ? "★" : r.source === "vec" ? "~" : "";
