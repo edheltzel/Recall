@@ -11,7 +11,7 @@ const nimbusConfig = defineNimbusConfig({
   site,
   title: "Recall",
   description:
-    "Recall captures each session, distills it into one local SQLite file, and injects your identity plus top-ranked records when the next session starts, on hosts that support it.",
+    "Recall gives coding agents episodic memory, a searchable record of past sessions, stored in one local SQLite file alongside the notes you save.",
   locale: "en",
   homeLabel: "Docs",
   github: repoUrl,
