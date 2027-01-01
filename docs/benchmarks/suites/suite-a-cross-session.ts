@@ -6,7 +6,7 @@
 // so these numbers say whether the right memory was retrieved, nothing more.
 
 import { getDb } from '../../../src/db/connection.js';
-import { getLastSearchErrors, search } from '../../../src/lib/memory.js';
+import { getLastSearchErrors, searchClosest } from '../../../src/lib/memory.js';
 import type { SearchResult } from '../../../src/types/index.js';
 import { estimateTokens, type MetricSample, type SuiteResult } from '../types.js';
 import {
@@ -85,22 +85,23 @@ function measure(sessionCount: number, repeats: number): MetricSample[] {
       const latencies: number[] = [];
       const ask = (query: string, table?: string) => {
         const options = { project: SCENARIO_PROJECT, limit: K, table };
-        const results = search(query, options);
+        const { results, closest } = searchClosest(query, options);
         const failed = getLastSearchErrors().length > 0;
         // Time the unfiltered search only, so the metric describes one kind of query.
         for (let i = 0; i < (table ? 0 : repeats); i++) {
           const started = performance.now();
-          search(query, options);
+          searchClosest(query, options);
           latencies.push(performance.now() - started);
         }
-        return { results, failed };
+        return { results, closest, failed };
       };
 
       const asked = TOPICS.map((topic) => {
         const record = topics.get(topic.key)!;
-        const { results, failed } = ask(topic[form]);
+        const { results, closest, failed } = ask(topic[form]);
         return {
           record,
+          closest,
           failed,
           results,
           revised: topic.previous !== undefined,
@@ -126,6 +127,7 @@ function measure(sessionCount: number, repeats: number): MetricSample[] {
       rate('stale_ranked_first', revised.map((a) => a.stale >= 0 && (a.current < 0 || a.stale < a.current)));
       rate('empty', asked.map((a) => a.results.length === 0));
       rate('query_error', asked.map((a) => a.failed));
+      rate('answered_by_closest_match', asked.map((a) => a.closest));
       rate('false_hit', unanswerable.map((u) => u.results.length > 0));
       rate('false_hit_query_error', unanswerable.map((u) => u.failed));
       samples.push(
@@ -166,10 +168,10 @@ export async function runSuiteA(options: SuiteAOptions = {}): Promise<SuiteResul
     caveats: [
       `Synthetic history (seed ${SCENARIO_SEED}), ${TOPICS.length} topics. One topic moves a ratio by ${(100 / TOPICS.length).toFixed(1)} points, so small differences mean little. Compare runs of this suite only with each other.`,
       'Retrieval only. No model answers the questions, so answer accuracy is not measured.',
-      'Keyword path only: search() is what memory_search runs first. With an embedding service, memory_search retries a zero-hit global query semantically, and that retry is not measured here.',
+      'Keyword path only: searchClosest() is what every keyword surface uses. With an embedding service, memory_search also retries a global query with no exact match semantically, and that is not measured here. Runs recorded before answered_by_closest_match existed used search(), which required every word and failed on punctuation.',
       'decision_hit counts the decision record. answer_hit also counts a message or captured transcript that contains the reply which made the decision. evidence_hit is the same restricted to messages. session_hit counts anything from that session, including small talk, so it is the loosest.',
       'stale_ranked_first counts revised topics only: the replaced answer came back without the current one, or above it. Superseded decision records are filtered by search(), so a stale hit comes from an old conversation.',
-      'false_hit is the share of questions about things never decided that still returned something. A question that failed to run returned nothing for the wrong reason: false_hit_query_error counts those.',
+      'false_hit is the share of questions about things never decided that still returned something. A closest match is labelled as such to the reader, so read it together with answered_by_closest_match. A question that failed to run returned nothing for the wrong reason: false_hit_query_error counts those.',
       'Decisions are written directly, as a perfect extractor would. Extraction quality is not measured.',
     ],
   };

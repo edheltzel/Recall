@@ -4,6 +4,7 @@ import { runSearch } from '../../src/commands/search.js';
 import { runRecent } from '../../src/commands/recent.js';
 import { runStats } from '../../src/commands/stats.js';
 import { setupTestDb, teardownTestDb } from '../helpers/setup';
+import { getDb } from '../../src/db/connection';
 import { createSession, addMessage, createLoaEntry, addDecision, addLearning } from '../../src/lib/memory';
 
 const LOA_KEYS = ['body', 'created_at', 'id', 'message_count', 'message_range_end', 'message_range_start', 'parent_loa_id', 'project', 'tags', 'title'];
@@ -112,7 +113,8 @@ describe('--json contract (docs/tui-contract.md)', () => {
     console.error = () => {};
     try {
       process.exitCode = 0;
-      runSearch('"unbalanced', { json: true });
+      getDb().exec('DROP TABLE decisions_fts');
+      runSearch('zanzibar', { json: true });
       expect(process.exitCode).toBe(1);
       expect(lines).toEqual([]);
     } finally {

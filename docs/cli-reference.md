@@ -81,6 +81,10 @@ FTS5 supports boolean operators and prefix matching:
 - `auth*` — prefix match (authz, authentication, etc.)
 - `"vpn config"` — exact phrase
 
+Anything that is not valid FTS5 syntax, such as `bun.lock`, `src/db/vec.ts` or a sentence ending in `?`, is searched as plain words.
+
+Every word must appear in one record. When none qualifies, search shows the closest matches, ranked by the words they do have, under the heading `No record has every word`. Queries that use operators are never loosened, and neither is `--json` output.
+
 By default, search output stays quiet about [Record Provenance](#record-provenance) when a record carries a known value, and visibly flags records whose provenance is unknown (legacy rows that predate the provenance column). Pass `--show-provenance` to display the provenance of every result.
 
 Records marked as duplicates by [`recall dedup`](#dedup) are hidden from every search path (keyword, semantic, hybrid) by default — the records and their lineage remain in the database. Pass `--include-duplicates` to show them.

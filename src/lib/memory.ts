@@ -6,6 +6,7 @@ import { notMarkedDuplicateSql } from './dedup.js';
 import { chunked, SQLITE_SAFE_CHUNK_SIZE } from './chunk.js';
 import { scrub } from './write-safety.js';
 import { deleteRecordEmbeddingsByIdsInTransaction } from './embedding-store.js';
+import { anyWordQuery, hasOperators, isQueryTextError, literalQuery, symbolNames } from './fts-query.js';
 import { publishedRecordTable } from './published-records.js';
 import {
   LIFECYCLE_SEARCH_RETRYABLE,
@@ -332,6 +333,28 @@ export interface MemorySearchOptions {
   biasType?: SearchTable;
   /** Include records marked as duplicates by `recall dedup` (hidden by default). */
   includeDuplicates?: boolean;
+  /** 'all' (default) needs every word in one record; 'any' ranks records by the words they do have. */
+  match?: 'all' | 'any';
+}
+
+const SEARCH_FTS: Record<string, string> = {
+  messages: 'messages_fts',
+  loa: 'loa_fts',
+  decisions: 'decisions_fts',
+  learnings: 'learnings_fts',
+  breadcrumbs: 'breadcrumbs_fts',
+};
+
+function isFtsSyntax(table: string, query: string): boolean {
+  const fts = SEARCH_FTS[table];
+  try {
+    getDb().query(`SELECT 1 FROM ${fts} WHERE ${fts} MATCH ? LIMIT 1`).get(query);
+    return true;
+  } catch (error) {
+    // A locked or damaged database is not a syntax problem. Let the real
+    // search hit it and report it.
+    return !isQueryTextError(error);
+  }
 }
 
 // Marked duplicates (issue #45) are hidden from search by default — the
@@ -413,6 +436,24 @@ function fuseMessageSearchGroups(groups: RankedSearchRow[][]): SearchResult[] {
   }));
 }
 
+/**
+ * Search for every word; when no record has them all, rank records by the
+ * words they do have. `closest` tells the caller which one it got, so the
+ * looser answer is never presented as an exact one. A query written with
+ * FTS5 operators is taken at its word and never loosened.
+ */
+export function searchClosest(
+  query: string,
+  options?: Omit<MemorySearchOptions, 'match'>
+): { results: SearchResult[]; closest: boolean } {
+  const results = search(query, options);
+  if (results.length > 0 || !anyWordQuery(query)) return { results, closest: false };
+  if (hasOperators(query) && SEARCH_TABLES.some(table => isFtsSyntax(table, query))) {
+    return { results, closest: false };
+  }
+  return { results: search(query, { ...options, match: 'any' }), closest: true };
+}
+
 export function search(query: string, options?: MemorySearchOptions): SearchResult[] {
   const db = getDb();
   const limit = options?.limit || 20;
@@ -429,9 +470,16 @@ export function search(query: string, options?: MemorySearchOptions): SearchResu
     ? [options.table]
     : SEARCH_TABLES;
 
+  const anyWord = options?.match === 'any';
+
   for (const table of tables) {
+    // Text that is not FTS5 syntax is searched as plain words instead of failing.
+    const asTyped = !anyWord && isFtsSyntax(table, query);
+    const match = anyWord ? anyWordQuery(query) : asTyped ? query : literalQuery(query);
+    const symbols = anyWord || (asTyped && /\b(OR|NOT)\b/.test(query)) ? [] : symbolNames(query);
+    const withSymbols = (text: string) => symbols.map(() => `AND INSTR(LOWER(${text}), ?) > 0`).join(' ');
     let sql: string;
-    const params: (string | number)[] = [query];
+    const params: (string | number)[] = [match, ...symbols];
 
     switch (table) {
       case 'messages':
@@ -440,6 +488,7 @@ export function search(query: string, options?: MemorySearchOptions): SearchResu
           FROM messages_fts f
           JOIN ${directMessagesJoin ? 'messages' : 'published_messages'} m ON m.id = f.rowid
           WHERE messages_fts MATCH ?
+          ${withSymbols('m.content')}
           ${directMessagesJoin ? `AND (m.host_ingest_token IS NULL OR EXISTS (
             SELECT 1 FROM host_ingest_messages AS stored WHERE stored.message_id = m.id
           ))` : ''}
@@ -464,10 +513,11 @@ export function search(query: string, options?: MemorySearchOptions): SearchResu
           FROM decisions_fts f
           JOIN decisions d ON d.id = f.rowid
           WHERE decisions_fts MATCH ?
+          ${withSymbols(`d.decision || ' ' || COALESCE(d.reasoning, '')`)}
           AND d.status = 'active'
           ${duplicateFilter(options, 'decisions', 'd.id')}
           ${options?.project ? 'AND d.project = ?' : ''}
-          ORDER BY CASE d.confidence WHEN 'high' THEN 0 WHEN 'medium' THEN 1 WHEN 'low' THEN 2 ELSE 1 END, f.rank
+          ORDER BY ${anyWord ? '' : `CASE d.confidence WHEN 'high' THEN 0 WHEN 'medium' THEN 1 WHEN 'low' THEN 2 ELSE 1 END, `}f.rank
           LIMIT ?
         `;
         break;
@@ -477,6 +527,7 @@ export function search(query: string, options?: MemorySearchOptions): SearchResu
           FROM learnings_fts f
           JOIN learnings l ON l.id = f.rowid
           WHERE learnings_fts MATCH ?
+          ${withSymbols(`l.problem || ' ' || COALESCE(l.solution, '') || ' ' || COALESCE(l.tags, '')`)}
           ${duplicateFilter(options, 'learnings', 'l.id')}
           ${options?.project ? 'AND l.project = ?' : ''}
           ORDER BY f.rank
@@ -489,6 +540,7 @@ export function search(query: string, options?: MemorySearchOptions): SearchResu
           FROM breadcrumbs_fts f
           JOIN breadcrumbs b ON b.id = f.rowid
           WHERE breadcrumbs_fts MATCH ?
+          ${withSymbols('b.content')}
           ${duplicateFilter(options, 'breadcrumbs', 'b.id')}
           ${options?.project ? 'AND b.project = ?' : ''}
           ORDER BY f.rank
@@ -501,6 +553,7 @@ export function search(query: string, options?: MemorySearchOptions): SearchResu
           FROM loa_fts f
           JOIN loa_entries l ON l.id = f.rowid
           WHERE loa_fts MATCH ?
+          ${withSymbols(`l.title || ' ' || l.fabric_extract`)}
           ${duplicateFilter(options, 'loa_entries', 'l.id')}
           ${options?.project ? 'AND l.project = ?' : ''}
           ORDER BY f.rank
@@ -546,7 +599,7 @@ export function search(query: string, options?: MemorySearchOptions): SearchResu
       }
 
       if (activeGeneration && generationFtsAvailable && generationFtsReadinessAvailable) {
-        const generationParams: Array<string | number> = [query];
+        const generationParams: Array<string | number> = [match, ...symbols];
         if (options?.project) generationParams.push(options.project);
         generationParams.push(limit);
         try {
@@ -565,6 +618,7 @@ export function search(query: string, options?: MemorySearchOptions): SearchResu
              AND state.source = generated.source
              AND state.session_id = generated.session_id
             WHERE host_ingest_generation_messages_fts MATCH ?
+              ${withSymbols('generated.content')}
               AND generated.message_id IS NOT NULL
               AND (generated.source NOT IN ('grok', 'omp') OR generated.source_position IS NOT NULL)
               ${duplicateFilter(options, 'messages', 'generated.message_id')}

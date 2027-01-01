@@ -26,7 +26,7 @@ The LoA record plus `messages_present` (number), `messages_pruned` (number) and 
 
 ## `recall search <query> --json`
 
-An array (empty when nothing matches) of `{table, id, project, created_at, provenance, content}`. `content` is the full text, not the 100-character preview.
+An array (empty when nothing matches) of `{table, id, project, created_at, provenance, content}`. `content` is the full text, not the 100-character preview. Only records with every word are returned; the closest-match list that `recall search` prints without `--json` is not included.
 
 ## `recall recent decisions|learnings --json`
 
