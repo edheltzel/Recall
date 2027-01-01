@@ -248,15 +248,15 @@ describe('Runner — runBenchmarks', () => {
     process.env.RECALL_BENCH_F_REPEATS = '1';
     try {
       const out = await runBenchmarks({ project: 'bench-test', dryRun: true });
-      // Suites B, C, and F are built — A / D / E return null and are skipped
-      expect(out.result.suites.map(s => s.suite)).toEqual(['B', 'C', 'F']);
+      // D is the only suite still planned; it returns null and is skipped.
+      expect(out.result.suites.map(s => s.suite)).toEqual(['A', 'B', 'C', 'E', 'F']);
     } finally {
       delete process.env.RECALL_BENCH_C_SIZES;
       delete process.env.RECALL_BENCH_C_REPEATS;
       delete process.env.RECALL_BENCH_F_SIZES;
       delete process.env.RECALL_BENCH_F_REPEATS;
     }
-  });
+  }, 30_000);
 });
 
 describe('Runner — renderMarkdown', () => {

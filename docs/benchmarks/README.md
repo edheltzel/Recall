@@ -1,6 +1,6 @@
 # Recall Benchmarks (Phase 2)
 
-> Status: Suite B (token efficiency), Suite C (precision under noise), and Suite F (search latency) implemented. Suites A / D / E are scaffolded in the runner but not yet built. See `.atlas/plans/2026-04-17-mempalace-research-borrow-list.md` for the full Phase 2 design.
+> Status: Suites A (cross-session recall), B (token efficiency), C (precision under noise), E (replay), and F (search latency) are implemented. Suite D is planned. See `.atlas/plans/2026-04-17-mempalace-research-borrow-list.md` for the full Phase 2 design.
 
 ## Why this exists
 
@@ -49,12 +49,22 @@ Each run writes two files to `docs/benchmarks/results/`:
 
 | ID | Name | Status | What it measures |
 |---|---|---|---|
-| A | Cross-session recall | Planned | Retrieval@5 + answer accuracy across N-session synthetic gaps |
+| A | Cross-session recall | **Built** | Whether a later question finds the decision, its session and its source messages; stale, empty, failed and false results; capture and search latency |
 | B | Token efficiency | **Built** | Wake-up bundle char/token cost vs v1 baseline and CLAUDE.md |
 | C | Precision under noise | **Built** | P@5 / R@5 / MRR@5 + latency p50/p95 at corpus sizes 100 / 1k / 10k / 100k |
 | D | Structured-knowledge fidelity | Planned | Supersession correctness, LoA elevation in mixed results |
-| E | Real-world replay | Planned | Help-rate and wrong-direction-rate on anonymized session history |
+| E | Replay | **Built** | Help rate and wrong-direction rate of session-start context and search, 1 / 20 / 100 sessions after a decision |
 | F | Search latency | **Built** | p50/p95 for the FTS5 / vector / hybrid paths at growing DB sizes (A0 gate for epic #146) |
+
+## Suites A and E methodology — cross-session recall and replay
+
+Suite A answers: **weeks later, does a question find what was decided?** Suite E answers: **at the moment a session needs an earlier decision, did memory help or mislead?**
+
+- **History.** Both play the same synthetic project history (`suites/cross-session-scenario.ts`, seed 47) in a temporary DB. Sessions go through `ingestCaptureText`, the function behind `recall capture`; decisions go through `addDecision` and `supersedeDecision`. No real session content is used, and the user's database and identity file are never opened.
+- **Ground truth.** Twelve topics, each decided in one session. Four are later revised, which leaves the old conversation behind as a stale answer. Four further questions ask about things that were never decided.
+- **Two forms per question.** Suite A asks each question as keywords and as a sentence, and reports them apart. Queries are written from the topic rather than copied from stored text.
+- **Not measured.** Answer accuracy, extraction quality, and the semantic retry that `memory_search` makes when an embedding service is running. A model-graded accuracy metric would have to be reported separately (rule 2).
+- **Small sample.** One topic moves a Suite A ratio by 8.3 points. Treat only large differences as real.
 
 ## Suite C methodology — precision under noise
 

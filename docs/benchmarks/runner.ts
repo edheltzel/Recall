@@ -10,8 +10,10 @@
 
 import { mkdirSync, writeFileSync, existsSync } from 'fs';
 import { join, dirname } from 'path';
+import { runSuiteA } from './suites/suite-a-cross-session.js';
 import { runSuiteB } from './suites/suite-b-token-efficiency.js';
 import { runSuiteC } from './suites/suite-c-precision-noise.js';
+import { runSuiteE } from './suites/suite-e-replay.js';
 import { runSuiteF } from './suites/suite-f-search-latency.js';
 import type { RunResult, SuiteResult, SuiteId } from './types.js';
 
@@ -38,6 +40,9 @@ function timestampSlug(): string {
 
 async function dispatchSuite(suite: SuiteId, project?: string): Promise<SuiteResult | null> {
   switch (suite) {
+    case 'A':
+      // Suites A and E build their own synthetic history — no project scope.
+      return runSuiteA();
     case 'B':
       return runSuiteB({ project });
     case 'C':
@@ -48,11 +53,10 @@ async function dispatchSuite(suite: SuiteId, project?: string): Promise<SuiteRes
       // Suite F builds its own synthetic corpora + embeddings — project scope
       // does not apply.
       return runSuiteF();
-    case 'A':
-    case 'D':
     case 'E':
-      // Stub — these suites are planned but not implemented in this slice.
-      // Returning null lets the runner skip them cleanly.
+      return runSuiteE();
+    case 'D':
+      // Planned but not implemented. Returning null lets the runner skip it.
       return null;
   }
 }
