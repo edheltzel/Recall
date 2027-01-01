@@ -49,14 +49,17 @@ export function writeEmbeddingMarker(db: Database, marker: EmbeddingMarker = exp
   upsert.run(MARKER_DIMS_KEY, String(marker.dimensions));
 }
 
-export type MarkerStatus = 'match' | 'stale' | 'absent';
+export type MarkerStatus = 'match' | 'unmarked' | 'stale' | 'absent';
 
 /**
  * Compute the live marker status from the DB:
- * - 'absent' — no embeddings exist (nothing to migrate; OPTIONAL invariant).
- * - 'stale'  — embeddings exist but any row, or the stored marker, disagrees
- *              with the expected model/dims (re-backfill needed).
- * - 'match'  — embeddings exist and both the rows and the marker match.
+ * - 'absent'   — no embeddings exist (nothing to migrate; OPTIONAL invariant).
+ * - 'stale'    — at least one row disagrees with the expected model/dims
+ *                (re-backfill needed).
+ * - 'unmarked' — every row is current but the stored marker is missing or
+ *                wrong. The marker is derived from the rows, so stamping it is
+ *                enough; re-embedding would be wasted work (#241).
+ * - 'match'    — embeddings exist and both the rows and the marker match.
  *
  * Row-level checking (not just the marker) catches a mixed-model table even if
  * a partial backfill stamped an optimistic marker.
@@ -74,7 +77,7 @@ export function embeddingMarkerStatus(db: Database): MarkerStatus {
 
   const marker = readEmbeddingMarker(db);
   if (!marker || marker.model !== expected.model || marker.dimensions !== expected.dimensions) {
-    return 'stale';
+    return 'unmarked';
   }
   return 'match';
 }

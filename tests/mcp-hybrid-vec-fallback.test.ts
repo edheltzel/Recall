@@ -2,7 +2,8 @@ import { describe, test, expect, beforeAll, afterAll, mock } from 'bun:test';
 import * as vecReal from '../src/db/vec';
 import * as embeddingsReal from '../src/lib/embeddings';
 import type { VecHit } from '../src/db/vec';
-import type { hybridSearch as HybridSearchFn, formatHybridModeNote as FormatHybridModeNoteFn } from '../src/mcp-server';
+import type { hybridSearch as HybridSearchFn } from '../src/mcp-server';
+import { formatHybridModeNote } from '../src/lib/search-fallback';
 
 // 🔒 sqlite-vec runtime invariants (issues #146/#148): this file drives
 // hybridSearch through both semantic tiers without requiring a host sqlite-vec
@@ -113,7 +114,6 @@ import { embeddingToBlob } from '../src/lib/embeddings';
 import { createSession, addDecision } from '../src/lib/memory';
 
 let hybridSearch: typeof HybridSearchFn;
-let formatHybridModeNote: typeof FormatHybridModeNoteFn;
 let bruteForceDecisionId: number;
 let knnDecisionId: number;
 
@@ -123,7 +123,7 @@ describe('hybridSearch sqlite-vec semantic backends (issues #146/#148)', () => {
     setupTestDb();
     // Dynamic import is required: mcp-server performs import-time DB
     // initialization, so setupTestDb() must set RECALL_DB_PATH first.
-    ({ hybridSearch, formatHybridModeNote } = await import('../src/mcp-server'));
+    ({ hybridSearch } = await import('../src/mcp-server'));
 
     createSession({ session_id: 'vec-fallback-1', started_at: '2026-01-01T00:00:00Z', project: 'demo' });
     bruteForceDecisionId = addDecision({ session_id: 'vec-fallback-1', decision: 'wibblefrotz zharkon decision', status: 'active' });

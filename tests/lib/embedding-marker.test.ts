@@ -44,9 +44,10 @@ describe('embedding marker (issue #107)', () => {
     expect(embeddingMarkerStatus(getDb())).toBe('absent');
   });
 
-  test("status is 'stale' when matching rows exist but the marker was never written", () => {
+  test("status is 'unmarked', not 'stale', when current rows have no marker (#241)", () => {
     insertEmbedding(EMBEDDING_MODEL, EMBEDDING_DIMENSIONS);
-    expect(embeddingMarkerStatus(getDb())).toBe('stale');
+    expect(embeddingMarkerStatus(getDb())).toBe('unmarked');
+    expect(isRebackfillNeeded(getDb())).toBe(false);
   });
 
   test("status becomes 'match' once the marker is written for matching rows", () => {

@@ -1,8 +1,9 @@
 // recall repair command (issue #46).
 //
 // Explicit data/index maintenance: rebuild FTS5 indexes from their source
-// tables (recreating missing indexes from the canonical schema DDL) and
-// re-embed rows missing embeddings when the Ollama service is available.
+// tables (recreating missing indexes from the canonical schema DDL), re-embed
+// rows missing embeddings when the Ollama service is available, and rebuild the
+// sqlite-vec index when it disagrees with the stored embeddings.
 // Orphan/invariant problems that cannot be repaired safely are report-only.
 //
 // Dry-run by default; --execute applies. Deliberately separate from
@@ -10,6 +11,9 @@
 // runs data repair. Core logic lives in src/lib/repair.ts.
 
 import { getDb } from '../db/connection.js';
+import { vecIndexHealth } from '../db/vec.js';
+import { embeddingMarkerStatus } from '../lib/embedding-marker.js';
+import { finishEmbeddingPass, type VecSyncResult } from '../lib/embedding-store.js';
 import { checkEmbeddingService, embed } from '../lib/embeddings.js';
 import {
   repairLifecycleSearchIndex,
@@ -24,7 +28,6 @@ import {
   type EmbedFn,
   type EmbedRepairResult,
   type FtsRepairResult,
-  type OrphanEmbeddingRepairResult,
   type RepairPlan,
 } from '../lib/repair.js';
 
@@ -33,6 +36,8 @@ export interface RepairOptions {
   table?: string;
   /** Commander maps --no-embed to embed: false. */
   embed?: boolean;
+  /** Commander maps --no-reindex to reindex: false. */
+  reindex?: boolean;
 }
 
 /**
@@ -51,8 +56,11 @@ export interface RepairRunResult {
   /** Why the embedding pass did not run, or null if it ran. */
   embedSkipped: string | null;
   lifecycle: LifecycleSearchReadiness | null;
-  orphanEmbeddings: OrphanEmbeddingRepairResult | null;
+  /** Orphan embeddings removed, or null when no removal ran. */
+  orphanEmbeddingsRemoved: number | null;
   orphanEmbeddingErrors: Array<{ check: string; error: string }>;
+  /** What happened to the vec index, or null on a dry run. */
+  vectorIndex: VecSyncResult | null;
 }
 
 const DEFAULT_DEPS: RepairDeps = { checkService: checkEmbeddingService, embedFn: embed };
@@ -189,9 +197,9 @@ export async function runRepair(
   const orphanEmbeddingWork = repairableOrphanEmbeddingReports
     .filter(orphan => !orphan.error)
     .reduce((sum, orphan) => sum + orphan.count, 0);
-  let orphanEmbeddings: OrphanEmbeddingRepairResult | null = null;
+  let orphanEmbeddingsRemoved: number | null = null;
   if (execute && orphanEmbeddingWork > 0 && orphanEmbeddingErrors.length === 0) {
-    orphanEmbeddings = applyOrphanEmbeddingRepair(
+    orphanEmbeddingsRemoved = applyOrphanEmbeddingRepair(
       db,
       target === 'all' ? undefined : target
     );
@@ -220,18 +228,41 @@ export async function runRepair(
   if (orphanEmbeddingWork > 0) {
     if (!execute) {
       console.log(`  ${orphanEmbeddingWork} orphan embedding(s) would be removed.`);
-    } else if (orphanEmbeddings) {
-      console.log(`  Removed ${orphanEmbeddings.removed} orphan embedding(s).`);
-      if (orphanEmbeddings.vectorError) {
-        console.error(`  FAILED vector reindex: ${orphanEmbeddings.vectorError}`);
-        process.exitCode = 1;
-      } else if (orphanEmbeddings.vectorReindexed) {
-        console.log(`  Reindexed ${orphanEmbeddings.vectorRows} vector row(s).`);
-      } else {
-        console.log('  Vector index marked for rebuild on the next available vector query.');
-      }
+    } else if (orphanEmbeddingsRemoved !== null) {
+      console.log(`  Removed ${orphanEmbeddingsRemoved} orphan embedding(s).`);
     }
   }
+  console.log('');
+
+  // ── Vector index ─────────────────────────────────────────────
+  // Runs after embedding and orphan cleanup: both change the rows it mirrors.
+  const reindexPass = options.reindex ?? true;
+  const embedWork = plan.embedGaps.reduce((sum, g) => sum + (g.missing - g.tooShort), 0);
+  const health = vecIndexHealth(db);
+  const vectorWork = reindexPass && health.indexed !== null && !health.inSync;
+  console.log('Vector index:');
+  console.log(health.indexed === null
+    ? `  sqlite-vec unavailable: semantic search scans ${health.expected} embedding(s) by brute force`
+    : `  ${health.indexed} of ${health.expected} embedding(s) indexed${health.dirty ? ', marked for rebuild' : ''}`);
+  const markerWork = embeddingMarkerStatus(db) === 'unmarked';
+  if (markerWork) {
+    console.log(`  Embedding model marker is missing: ${execute ? 'writing it' : 'would write it'} (no re-embedding needed)`);
+  }
+  let vectorIndex: VecSyncResult | null = null;
+  if (execute) {
+    vectorIndex = finishEmbeddingPass(db, { reindex: reindexPass });
+    if (vectorIndex.status === 'rebuilt') {
+      console.log(`  Rebuilt: ${vectorIndex.rows} row(s).`);
+    } else if (vectorIndex.status === 'failed') {
+      console.error(`  FAILED vector reindex: ${vectorIndex.error}`);
+      process.exitCode = 1;
+    }
+  } else if (vectorWork) {
+    console.log('  Would rebuild.');
+  } else if (reindexPass && health.indexed !== null && embedWork + orphanEmbeddingWork > 0) {
+    console.log('  Would rebuild if the embedding changes above are applied.');
+  }
+  if (!reindexPass) console.log('  Skipped — disabled (--no-reindex)');
   console.log('');
 
   // ── Schema state ─────────────────────────────────────────────
@@ -247,11 +278,10 @@ export async function runRepair(
 
   if (!execute) {
     const ftsWork = plan.fts.filter(f => f.action === 'rebuild' || f.action === 'create-and-rebuild').length;
-    const embedWork = plan.embedGaps.reduce((sum, g) => sum + (g.missing - g.tooShort), 0);
     const lifecycleWork = lifecycle?.status === 'retryable';
     if (
       ftsWork > 0 || embedWork > 0 || lifecycleWork || orphanEmbeddingWork > 0 ||
-      orphanEmbeddingErrors.length > 0
+      orphanEmbeddingErrors.length > 0 || vectorWork || markerWork
     ) {
       console.log("Re-run with --execute to apply repairs. Recommended: 'recall export --backup' first.");
     } else {
@@ -265,7 +295,8 @@ export async function runRepair(
     embeddings: embedResult,
     embedSkipped,
     lifecycle,
-    orphanEmbeddings,
+    orphanEmbeddingsRemoved,
     orphanEmbeddingErrors,
+    vectorIndex,
   };
 }

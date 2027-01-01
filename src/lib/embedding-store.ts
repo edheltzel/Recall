@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import { tableExists } from '../db/introspection.js';
-import { invalidateVecIndex } from '../db/vec.js';
+import { invalidateVecIndex, isVecAvailable, reindexVec, vecIndexHealth } from '../db/vec.js';
+import { embeddingMarkerStatus, writeEmbeddingMarker } from './embedding-marker.js';
 import { EMBEDDING_CLEANUP_TRIGGERS } from '../db/schema.js';
 import { chunked } from './chunk.js';
 import type { ProvenanceTable } from '../types/index.js';
@@ -152,4 +153,26 @@ export function upsertEmbeddingsInTransaction(
 
 export function upsertEmbedding(db: Database, write: EmbeddingWrite): void {
   db.transaction(() => upsertEmbeddingInTransaction(db, write)).immediate();
+}
+
+export type VecSyncResult =
+  | { status: 'rebuilt'; rows: number }
+  | { status: 'in-sync' | 'unavailable' | 'skipped' }
+  | { status: 'failed'; error: string };
+
+/**
+ * Complete an embedding pass: stamp the model marker when every row is current,
+ * then bring the vec index in line with the canonical rows. Every command that
+ * writes embeddings outside an atomic swap ends here, so none can skip a step (#241).
+ */
+export function finishEmbeddingPass(db: Database, options: { reindex?: boolean } = {}): VecSyncResult {
+  if (embeddingMarkerStatus(db) === 'unmarked') writeEmbeddingMarker(db);
+  if (options.reindex === false) return { status: 'skipped' };
+  if (!isVecAvailable()) return { status: 'unavailable' };
+  try {
+    if (vecIndexHealth(db).inSync) return { status: 'in-sync' };
+    return { status: 'rebuilt', rows: reindexVec(db) };
+  } catch (error) {
+    return { status: 'failed', error: error instanceof Error ? error.message : String(error) };
+  }
 }

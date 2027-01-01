@@ -89,24 +89,14 @@ import { publishedEmbeddingSql } from "./lib/published-records.js";
 import {
 	shouldFallbackToHybrid,
 	buildHybridFallbackOutcome,
+	formatHybridModeNote,
 	formatHybridResults,
+	type SemanticBackend,
 } from "./lib/search-fallback.js";
 import { provenanceLabel } from "./lib/provenance.js";
 import { detectThreats, summarizeThreats } from "./lib/threat-detect.js";
 import type { Provenance } from "./types/index.js";
 import { existsSync } from "fs";
-
-/**
- * Which semantic backend RAN for this query (#217 design ruling):
- * - "knn"        — the sqlite-vec KNN index executed the semantic search.
- * - "bruteforce" — the JS cosine scan executed it (extension absent, or the
- *                  KNN tier failed and the fallback ran).
- * - "none"       — the semantic tier never executed (embedding service
- *                  unavailable, or the query embed failed).
- * The label reports execution, not hit count: a backend that ran and found
- * nothing still reports its name.
- */
-export type SemanticBackend = "none" | "knn" | "bruteforce";
 
 type VectorSearchHit = {
 	source_table: string;
@@ -276,16 +266,6 @@ function vectorSearch(
 	// "bruteforce" even on zero hits — "none" is reserved for the semantic tier
 	// never executing at all.
 	return { hits, semanticBackend: "bruteforce" };
-}
-
-export function formatHybridModeNote(
-	embeddingsAvailable: boolean,
-	semanticBackend: SemanticBackend,
-): string {
-	const backendNote = `semantic backend: ${semanticBackend}`;
-	return embeddingsAvailable
-		? `(hybrid: FTS5 + embeddings; ${backendNote})`
-		: `(keyword-only: embeddings unavailable; ${backendNote})`;
 }
 
 function lifecycleReadinessMessage(
@@ -536,7 +516,11 @@ server.tool(
 					project,
 					limit,
 				});
-				const outcome = buildHybridFallbackOutcome(query, hybrid.results);
+				const outcome = buildHybridFallbackOutcome(
+					query,
+					hybrid.results,
+					formatHybridModeNote(hybrid.embeddingsAvailable, hybrid.semanticBackend),
+				);
 				const hybridReadiness = lifecycleReadinessMessage(hybrid.readiness);
 				logMemoryUsage(outcome.logTool, query, outcome.logCount, project);
 				return {

@@ -26,9 +26,16 @@ import {
   CREATE_VECTOR_TABLES,
 } from '../../src/db/schema';
 import { runRepair, type RepairDeps } from '../../src/commands/repair';
-import { checkFtsIndexes } from '../../src/commands/doctor';
+import { checkEmbeddingModel, checkFtsIndexes, checkVectorIndex } from '../../src/commands/doctor';
+import { loadVecExtension, reindexVec, vecIndexHealth } from '../../src/db/vec';
+import { embeddingMarkerStatus } from '../../src/lib/embedding-marker';
 import { checkFts } from '../../src/lib/repair';
-import { embeddingToBlob, type EmbeddingResult } from '../../src/lib/embeddings';
+import {
+  embeddingToBlob,
+  EMBEDDING_DIMENSIONS,
+  EMBEDDING_MODEL,
+  type EmbeddingResult,
+} from '../../src/lib/embeddings';
 import { ingestHostTranscript } from '../../src/lib/host-ingest';
 import {
   addBreadcrumb,
@@ -114,7 +121,7 @@ describe('dry-run vs execute', () => {
     const executed = (await runRepair({ execute: true, table: 'messages', embed: false }))!;
     expect(executed.orphanEmbeddingErrors.map(error => error.check))
       .toEqual(['orphaned-embeddings:messages']);
-    expect(executed.orphanEmbeddings).toBeNull();
+    expect(executed.orphanEmbeddingsRemoved).toBeNull();
     expect(process.exitCode).toBe(1);
   });
 
@@ -362,7 +369,7 @@ describe('safety invariants', () => {
     }, upDeps))!;
     const orphan = result.plan.orphans.find(r => r.check === 'orphaned-embeddings:decisions');
     expect(orphan?.count).toBe(1);
-    expect(result.orphanEmbeddings?.removed).toBe(1);
+    expect(result.orphanEmbeddingsRemoved).toBe(1);
 
     const remaining = getDb().prepare(
       `SELECT COUNT(*) AS c FROM embeddings WHERE source_table = 'decisions' AND source_id = 9999`
@@ -453,5 +460,89 @@ describe('doctor separation (issue #46)', () => {
     addBreadcrumb({ content: CRUMB, importance: 5 });
     const check = checkFtsIndexes();
     expect(check.status).toBe('PASS');
+  });
+});
+
+// sqlite-vec is optional, so index assertions need a host that can load it.
+const vecTest = test.skipIf(!loadVecExtension(new Database(':memory:')));
+
+describe('vector index and marker (issue #241)', () => {
+  const currentDeps: RepairDeps = {
+    checkService: upDeps.checkService,
+    embedFn: async () => ({
+      embedding: new Array<number>(EMBEDDING_DIMENSIONS).fill(0.1),
+      model: EMBEDDING_MODEL,
+      dimensions: EMBEDDING_DIMENSIONS,
+    }),
+  };
+
+  /** Embedded rows with no vec index and no marker: the state repair used to leave. */
+  function seedEmbeddedWithoutIndex(): void {
+    const id = addDecision({ decision: 'Use bun for every script in this repository', status: 'active' });
+    getDb().prepare(
+      `INSERT INTO embeddings (source_table, source_id, model, dimensions, embedding)
+       VALUES ('decisions', ?, ?, ?, ?)`
+    ).run(id, EMBEDDING_MODEL, EMBEDDING_DIMENSIONS, embeddingToBlob(new Array(EMBEDDING_DIMENSIONS).fill(0.1)));
+  }
+
+  vecTest('embedding missing rows leaves the index full and doctor healthy', async () => {
+    addDecision({ decision: 'Use bun for every script in this repository', status: 'active' });
+    const result = (await runRepair({ execute: true }, currentDeps))!;
+
+    expect(result.vectorIndex).toEqual({ status: 'rebuilt', rows: 1 });
+    expect(vecIndexHealth(getDb())).toEqual({ indexed: 1, expected: 1, unindexable: 0, dirty: false, inSync: true });
+    expect(checkVectorIndex().status).toBe('PASS');
+    expect(checkEmbeddingModel().status).toBe('PASS');
+  });
+
+  vecTest('an empty index is rebuilt even when no row needs embedding', async () => {
+    seedEmbeddedWithoutIndex();
+    expect(checkVectorIndex().status).toBe('FAIL');
+
+    await runRepair({}, downDeps);
+    expect(logged.join('\n')).toContain('0 of 1 embedding(s) indexed');
+    expect(logged).not.toContain('Nothing to repair.');
+    expect(vecIndexHealth(getDb()).indexed).toBe(0);
+
+    await runRepair({ execute: true }, downDeps);
+    expect(vecIndexHealth(getDb()).inSync).toBe(true);
+  });
+
+  vecTest('--no-reindex leaves the index alone', async () => {
+    seedEmbeddedWithoutIndex();
+    const result = (await runRepair({ execute: true, reindex: false }, downDeps))!;
+    expect(result.vectorIndex).toEqual({ status: 'skipped' });
+    expect(vecIndexHealth(getDb()).indexed).toBe(0);
+  });
+
+  vecTest('a missing marker alone is planned, announced and written, without re-embedding advice', async () => {
+    seedEmbeddedWithoutIndex();
+    reindexVec(getDb());
+    const before = checkEmbeddingModel();
+    expect(before.status).toBe('WARN');
+    expect(before.message).not.toContain('rebackfill');
+
+    await runRepair({}, downDeps);
+    expect(logged.join('\n')).toContain('would write it');
+    expect(logged).not.toContain('Nothing to repair.');
+    expect(embeddingMarkerStatus(getDb())).toBe('unmarked');
+
+    await runRepair({ execute: true }, downDeps);
+    expect(embeddingMarkerStatus(getDb())).toBe('match');
+  });
+
+  test('a row from another model still advises re-embedding after repair', async () => {
+    seedEmbeddedWithoutIndex();
+    getDb().prepare(`UPDATE embeddings SET model = 'nomic-embed-text'`).run();
+    await runRepair({ execute: true }, downDeps);
+    expect(checkEmbeddingModel().message).toContain('rebackfill');
+  });
+
+  vecTest('embeddings the index cannot hold are not reported as healthy', () => {
+    seedEmbeddedWithoutIndex();
+    getDb().prepare(`UPDATE embeddings SET model = 'nomic-embed-text', dimensions = 768`).run();
+    const check = checkVectorIndex();
+    expect(check.status).toBe('WARN');
+    expect(check.message).toContain('0 of 1 embeddings indexed');
   });
 });

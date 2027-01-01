@@ -121,22 +121,32 @@ export function cosineSimilarity(a: number[], b: number[]): number {
   return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
 }
 
+export interface EmbeddingServiceStatus {
+  available: boolean;
+  model: string;
+  url: string;
+  /** Why the service cannot be used, when it cannot. */
+  reason?: string;
+}
+
 /**
  * Check if Ollama embedding service is available
  */
-export async function checkEmbeddingService(): Promise<{ available: boolean; model: string; url: string }> {
+export async function checkEmbeddingService(): Promise<EmbeddingServiceStatus> {
+  const service = { model: EMBEDDING_MODEL, url: OLLAMA_URL };
   try {
     const response = await fetch(`${OLLAMA_URL}/api/tags`);
     if (!response.ok) {
-      return { available: false, model: EMBEDDING_MODEL, url: OLLAMA_URL };
+      return { ...service, available: false, reason: `Ollama returned HTTP ${response.status} at ${OLLAMA_URL}` };
     }
 
     const data = await response.json() as { models?: Array<{ name: string }> };
     const hasModel = data.models?.some(m => m.name.startsWith(EMBEDDING_MODEL)) ?? false;
-
-    return { available: hasModel, model: EMBEDDING_MODEL, url: OLLAMA_URL };
+    return hasModel
+      ? { ...service, available: true }
+      : { ...service, available: false, reason: `Ollama is running at ${OLLAMA_URL} without ${EMBEDDING_MODEL} — run 'ollama pull ${EMBEDDING_MODEL}'` };
   } catch {
-    return { available: false, model: EMBEDDING_MODEL, url: OLLAMA_URL };
+    return { ...service, available: false, reason: `Ollama not reachable at ${OLLAMA_URL}` };
   }
 }
 

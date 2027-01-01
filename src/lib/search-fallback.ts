@@ -13,6 +13,28 @@
 import type { Provenance } from "../types/index.js";
 import { provenanceLabel } from "./provenance.js";
 
+/**
+ * Which semantic backend RAN for this query (#217 design ruling):
+ * - "knn"        — the sqlite-vec KNN index executed the semantic search.
+ * - "bruteforce" — the JS cosine scan executed it (extension absent, or the
+ *                  KNN tier failed and the fallback ran).
+ * - "none"       — the semantic tier never executed (embedding service
+ *                  unavailable, or the query embed failed).
+ * The label reports execution, not hit count: a backend that ran and found
+ * nothing still reports its name.
+ */
+export type SemanticBackend = "none" | "knn" | "bruteforce";
+
+export function formatHybridModeNote(
+	embeddingsAvailable: boolean,
+	semanticBackend: SemanticBackend,
+): string {
+	const backendNote = `semantic backend: ${semanticBackend}`;
+	return embeddingsAvailable
+		? `(hybrid: FTS5 + embeddings; ${backendNote})`
+		: `(keyword-only: embeddings unavailable; ${backendNote})`;
+}
+
 /** A single hybridSearch result — mirrors the shape hybridSearch() returns. */
 export interface HybridSearchResult {
 	table: string;
@@ -85,20 +107,24 @@ export function formatHybridResults(results: HybridSearchResult[]): string {
  * - hybrid returned nothing (e.g. embeddings unavailable, so hybrid degrades to
  *   the same empty FTS set) → return the honest empty result. Never claim
  *   semantic matches that don't exist.
+ *
+ * Both carry the mode note, so an empty answer from a keyword-only search is
+ * distinguishable from one the semantic tier also came up empty on (#241).
  */
 export function buildHybridFallbackOutcome(
 	query: string,
 	hybridResults: HybridSearchResult[],
+	modeNote: string,
 ): SearchFallbackOutcome {
 	if (hybridResults.length > 0) {
 		return {
-			text: `No exact keyword hits for "${query}"; showing semantic matches:\n\n${formatHybridResults(hybridResults)}`,
+			text: `No exact keyword hits for "${query}"; showing semantic matches ${modeNote}:\n\n${formatHybridResults(hybridResults)}`,
 			logTool: "memory_search:hybrid-fallback",
 			logCount: hybridResults.length,
 		};
 	}
 	return {
-		text: `No results found for: "${query}"`,
+		text: `No results found for: "${query}" ${modeNote}`,
 		logTool: "memory_search:hybrid-fallback",
 		logCount: 0,
 	};

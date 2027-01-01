@@ -10,7 +10,8 @@ import { search as ftsSearch, vectorRowContentProvenance } from '../lib/memory.j
 import { formatProvenanceTag } from './provenance-display.js';
 import { runSearch } from './search.js';
 import { publishedEmbeddingSql, publishedRecordTable } from '../lib/published-records.js';
-import { upsertEmbedding, upsertEmbeddingsInTransaction } from '../lib/embedding-store.js';
+import { finishEmbeddingPass, upsertEmbedding, upsertEmbeddingsInTransaction } from '../lib/embedding-store.js';
+import { formatHybridModeNote } from '../lib/search-fallback.js';
 
 // Marked duplicates (recall dedup, issue #45) keep their embeddings but are
 // hidden from the semantic search paths, matching the FTS5 default. Exported
@@ -155,13 +156,12 @@ export async function runEmbedBackfill(options: EmbedOptions): Promise<void> {
     }
   }
 
-  // Stamp the model+dims marker (issue #107) so future model swaps can detect
-  // a stale DB. Embeddings were produced with the current EMBEDDING_MODEL.
   if (success > 0) {
-    writeEmbeddingMarker(db);
-    // Keep the sqlite-vec index (#148) in sync with the canonical BLOBs.
-    // No-op when the extension is unavailable.
-    reindexVec(db);
+    const index = finishEmbeddingPass(db);
+    if (index.status === 'failed') {
+      console.error(`\nFAILED vector reindex: ${index.error}`);
+      process.exitCode = 1;
+    }
   }
 
   console.log(`\nDone: ${success} embedded, ${failed} failed`);
@@ -367,7 +367,7 @@ export async function runSemanticSearch(query: string, options: { table?: string
   results.sort((a, b) => b.similarity - a.similarity);
 
   // Display top results
-  console.log(`Found ${results.length} embeddings, showing top ${limit}:\n`);
+  console.log(`Found ${results.length} embeddings, showing top ${limit} (semantic backend: bruteforce):\n`);
 
   const metaLabels: Record<string, string> = {
     loa_entries: 'LoA',
@@ -446,7 +446,7 @@ export async function runHybridSearch(query: string, options: { table?: string; 
     console.error('Falling back to keyword-only search...\n');
     // Fall back to FTS5 only
     const ftsResults = ftsSearch(query, { table: options.table === 'loa_entries' ? 'loa' : options.table, limit });
-    console.log(`Keyword search results (${ftsResults.length}):\n`);
+    console.log(`Keyword search results (${ftsResults.length}) ${formatHybridModeNote(false, 'none')}:\n`);
     for (const r of ftsResults) {
       const provenanceTag = formatProvenanceTag(r.provenance, options.showProvenance);
       console.log(`[${r.table} #${r.id}] ${r.content?.slice(0, 80)}...${provenanceTag}`);
@@ -454,7 +454,7 @@ export async function runHybridSearch(query: string, options: { table?: string; 
     return;
   }
 
-  console.log(`Hybrid search for: "${query}"\n`);
+  console.log(`Hybrid search for: "${query}" ${formatHybridModeNote(true, 'bruteforce')}\n`);
   console.log('Running keyword search (FTS5)...');
 
   // 1. FTS5 keyword search

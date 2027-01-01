@@ -98,18 +98,52 @@ function vecTableDdl(): string {
   )`;
 }
 
+function legacyCosineIndex(sql: string | undefined): boolean {
+  return sql?.includes('distance_metric=cosine') ?? false;
+}
+
+function vecTableSql(db: Database): string | undefined {
+  return (db.prepare(
+    `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'vec_embeddings'`
+  ).get() as { sql: string } | null)?.sql;
+}
+
 /** Create the vec0 index table (idempotent). Caller ensures vec is loaded.
  *  Self-heals a pre-#217 cosine-metric index: the metric is baked into the
  *  vec0 DDL, so a legacy table is dropped here and re-synced from the
  *  canonical BLOBs by the next ensureVecIndexSynced (counts now differ). */
 export function createVecTable(db: Database): void {
-  const existing = db.prepare(
-    `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'vec_embeddings'`
-  ).get() as { sql: string } | null;
-  if (existing?.sql?.includes('distance_metric=cosine')) {
+  if (legacyCosineIndex(vecTableSql(db))) {
     db.exec('DROP TABLE IF EXISTS vec_embeddings');
   }
   db.exec(vecTableDdl());
+}
+
+export interface VecIndexHealth {
+  /** Rows in the index, or null when sqlite-vec is not loaded and it cannot be read. */
+  indexed: number | null;
+  /** Stored embeddings at the indexable dimension. */
+  expected: number;
+  /** Stored embeddings at another dimension, which the index cannot hold. */
+  unindexable: number;
+  /** A write since the last rebuild marked the index for rebuilding. */
+  dirty: boolean;
+  inSync: boolean;
+}
+
+/** Compare the vec index with the canonical embeddings. Read-only. */
+export function vecIndexHealth(db: Database): VecIndexHealth {
+  const { expected, unindexable } = db.prepare(
+    `SELECT COUNT(*) FILTER (WHERE dimensions = $d) AS expected,
+            COUNT(*) FILTER (WHERE dimensions <> $d) AS unindexable FROM embeddings`
+  ).get({ $d: EMBEDDING_DIMENSIONS }) as { expected: number; unindexable: number };
+  const dirty = vecIndexState(db).dirty === 1;
+  if (!vecAvailable) return { indexed: null, expected, unindexable, dirty, inSync: false };
+  const sql = vecTableSql(db);
+  const indexed = sql === undefined || legacyCosineIndex(sql)
+    ? 0
+    : (db.prepare('SELECT COUNT(*) AS c FROM vec_embeddings').get() as { c: number }).c;
+  return { indexed, expected, unindexable, dirty, inSync: !dirty && indexed === expected };
 }
 
 /**
@@ -182,19 +216,16 @@ function vecIndexState(db: Database): VecIndexState {
  */
 export function ensureVecIndexSynced(db: Database): boolean {
   if (!vecAvailable || syncInFlight) return false;
-  const dirty = Boolean(
-    db.prepare('SELECT 1 FROM schema_meta WHERE key = ?').get(VEC_INDEX_DIRTY_KEY)
-  );
+  const { dirty } = vecIndexState(db);
   if (syncedThisProcess && !dirty) return true;
   syncInFlight = true;
   try {
     createVecTable(db);
-    const want = (db.prepare('SELECT COUNT(*) AS c FROM embeddings WHERE dimensions = ?').get(EMBEDDING_DIMENSIONS) as { c: number }).c;
-    const have = (db.prepare('SELECT COUNT(*) AS c FROM vec_embeddings').get() as { c: number }).c;
-    if (dirty || have !== want) {
+    const { indexed, expected, inSync } = vecIndexHealth(db);
+    if (!inSync) {
       // One-time O(n) rebuild (~4s @100k) inside the first vector query after
       // an upgrade — say so on stderr so an agent host doesn't read it as a hang.
-      console.error(`[recall] vec index out of sync (${have}/${want} rows) — rebuilding from canonical embeddings...`);
+      console.error(`[recall] vec index out of sync (${indexed}/${expected} rows) — rebuilding from canonical embeddings...`);
       reindexVec(db);
     }
     syncedThisProcess = true;
