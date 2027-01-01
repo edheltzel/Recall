@@ -7,7 +7,7 @@
 // the sessions that had happened by then.
 
 import { gatherContext } from '../../../hooks/lib/session-start-context.js';
-import { search } from '../../../src/lib/memory.js';
+import { getLastSearchErrors, search } from '../../../src/lib/memory.js';
 import { estimateTokens, type MetricSample, type SuiteResult } from '../types.js';
 import {
   buildScenario,
@@ -35,7 +35,9 @@ export async function runSuiteE(options: SuiteEOptions = {}): Promise<SuiteResul
 
   const samples = withTempMemory(() => {
     const topics = new Map<string, TopicRecord>();
-    const outcomes: Array<{ gap: number; start: boolean; asked: boolean; wrong: boolean; startTokens: number }> = [];
+    const outcomes: Array<{
+      gap: number; start: boolean; asked: boolean; failed: boolean; wrong: boolean; startTokens: number;
+    }> = [];
 
     buildScenario(sessionCount).forEach((session, index) => {
       playSession(session, index, topics);
@@ -46,12 +48,15 @@ export async function runSuiteE(options: SuiteEOptions = {}): Promise<SuiteResul
         const gap = index + 1 - record.currentIndex;
         if (!GAPS.includes(gap)) continue;
         const context = gatherContext();
-        const { current, stale } = rankAnswers(search(topic.question, { project: SCENARIO_PROJECT, limit: K }), record);
+        const results = search(topic.question, { project: SCENARIO_PROJECT, limit: K });
+        const failed = getLastSearchErrors().length > 0;
+        const { current, stale } = rankAnswers(results, topic, record);
         const start = context.includes(topic.current.decision);
         outcomes.push({
           gap,
           start,
           asked: current >= 0,
+          failed,
           wrong: !start && stale >= 0 && (current < 0 || stale < current)
             || (topic.previous !== undefined && context.includes(topic.previous.decision)),
           startTokens: estimateTokens(context.length),
@@ -72,6 +77,7 @@ export async function runSuiteE(options: SuiteEOptions = {}): Promise<SuiteResul
       return [
         rate('start_help', group.map((o) => o.start)),
         rate('search_help', group.map((o) => o.asked)),
+        rate('search_query_error', group.map((o) => o.failed)),
         rate('any_help', group.map((o) => o.start || o.asked)),
         rate('wrong_direction', group.map((o) => o.wrong)),
         { name: 'start_tokens_mean', value: Math.round(mean(group.map((o) => o.startTokens))), unit: 'tokens (est)', scope },
@@ -92,6 +98,7 @@ export async function runSuiteE(options: SuiteEOptions = {}): Promise<SuiteResul
       `Synthetic history (seed ${SCENARIO_SEED}), at most ${TOPICS.length} decisions per gap. Later gaps have fewer, because a decision near the end has no later session. Real session history is never read.`,
       'The opening question is a full sentence searched as typed. An agent may choose better keywords; Suite A measures both forms.',
       'start_help and search_help are measured separately. any_help is their union, not an average.',
+      'search_query_error is the share of questions search could not run. They count as no help, and say nothing about ranking.',
       'wrong_direction means the replaced answer was injected at session start, or search ranked it above the current one and session start did not correct it.',
       'Retrieval only: whether an agent would act on the memory is not measured.',
       'All decisions have default importance, so session start orders them by date.',

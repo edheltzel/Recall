@@ -32,19 +32,24 @@ describe('cross-session scenario', () => {
     expect(() => buildScenario(5)).toThrow('at least 16 sessions');
   });
 
-  test('a stale conversation is told apart from the current one', () => {
+  test('a stale conversation is told apart from the current one, and small talk counts as neither', () => {
     withTempMemory(() => {
       const topics = new Map<string, TopicRecord>();
       buildScenario(20).forEach((session, index) => playSession(session, index, topics));
-      const record = topics.get('background-jobs')!;
+      const topic = TOPICS.find((t) => t.key === 'background-jobs')!;
+      const record = topics.get(topic.key)!;
+      const rank = (results: ReturnType<typeof search>) => rankAnswers(results, topic, record);
 
-      const old = rankAnswers(search('BullMQ', { table: 'messages' }), record);
-      expect(old.stale).toBe(0);
-      expect(old.current).toBe(-1);
+      expect(rank(search('BullMQ', { table: 'messages' }))).toEqual({ current: -1, stale: 0 });
+      expect(rank(search('"SKIP LOCKED"', { table: 'messages' }))).toEqual({ current: 0, stale: -1 });
 
-      const current = rankAnswers(search('"SKIP LOCKED"', { table: 'messages' }), record);
-      expect(current.current).toBe(0);
-      expect(current.stale).toBe(-1);
+      const smallTalk = (getDb().prepare(
+        'SELECT id, content, timestamp AS created_at FROM published_messages WHERE session_id = ?'
+      ).all(record.currentSession!) as Array<{ id: number; content: string; created_at: string }>)
+        .filter((m) => m.content !== topic.current.exchange[1])
+        .map((m) => ({ ...m, table: 'messages' }));
+      expect(smallTalk.length).toBeGreaterThan(0);
+      expect(rank(smallTalk)).toEqual({ current: -1, stale: -1 });
     });
   });
 
@@ -87,6 +92,13 @@ test('Suite A reports both question forms with ratios in range', async () => {
     expect(sample.value).toBeGreaterThanOrEqual(0);
     expect(sample.value).toBeLessThanOrEqual(1);
   }
+  // Sentences carry punctuation search() cannot parse, and the report must say so.
+  const errors = (name: string, form: string) =>
+    result.samples.find((s) => s.name === name && s.scope.endsWith(`ask=${form}`))!.value;
+  for (const name of ['query_error', 'false_hit_query_error']) {
+    expect(errors(name, 'keywords')).toBe(0);
+    expect(errors(name, 'question')).toBe(1);
+  }
 });
 
 test('Suite E asks from the session right after each decision', async () => {
@@ -95,4 +107,5 @@ test('Suite E asks from the session right after each decision', async () => {
   // The newest decision of default importance always fits in session start.
   expect(startHelp?.value).toBe(1);
   expect(startHelp?.unit).toBe(`ratio (n=${TOPICS.length})`);
+  expect(result.samples.find((s) => s.name === 'search_query_error')?.value).toBe(1);
 });

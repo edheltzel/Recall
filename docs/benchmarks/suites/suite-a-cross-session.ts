@@ -6,7 +6,8 @@
 // so these numbers say whether the right memory was retrieved, nothing more.
 
 import { getDb } from '../../../src/db/connection.js';
-import { getLastSearchErrors, search, type SearchResult } from '../../../src/lib/memory.js';
+import { getLastSearchErrors, search } from '../../../src/lib/memory.js';
+import type { SearchResult } from '../../../src/types/index.js';
 import { estimateTokens, type MetricSample, type SuiteResult } from '../types.js';
 import {
   buildScenario,
@@ -16,6 +17,7 @@ import {
   TOPICS,
   UNANSWERABLE,
   withTempMemory,
+  type Topic,
   type TopicRecord,
 } from './cross-session-scenario.js';
 import { K, mean, percentile } from './suite-c-internals.js';
@@ -43,12 +45,26 @@ export function sessionOf(result: Pick<SearchResult, 'table' | 'id'>): string | 
   return row?.session_id ?? undefined;
 }
 
-/** Where the current answer and the replaced one rank. -1 means absent. */
-export function rankAnswers(results: SearchResult[], topic: TopicRecord): { current: number; stale: number } {
-  const sessions = results.map(sessionOf);
+/**
+ * Where the current answer and the replaced one rank. -1 means absent. Coming
+ * from the right session is not enough: the result must be the decision, or
+ * text that contains the reply which made it.
+ */
+export function rankAnswers(
+  results: SearchResult[],
+  topic: Topic,
+  record: TopicRecord
+): { current: number; stale: number } {
+  const rank = (choice: 'current' | 'previous', decisionId?: number, sessionId?: string) => {
+    const reply = topic[choice]?.exchange[1];
+    if (reply === undefined || sessionId === undefined) return -1;
+    return results.findIndex((r) => r.table === 'decisions'
+      ? r.id === decisionId
+      : r.content.includes(reply) && sessionOf(r) === sessionId);
+  };
   return {
-    current: sessions.findIndex((id) => id !== undefined && id === topic.currentSession),
-    stale: sessions.findIndex((id) => id !== undefined && id === topic.previousSession),
+    current: rank('current', record.currentId, record.currentSession),
+    stale: rank('previous', record.previousId, record.previousSession),
   };
 }
 
@@ -89,26 +105,29 @@ function measure(sessionCount: number, repeats: number): MetricSample[] {
           results,
           revised: topic.previous !== undefined,
           decision: results.findIndex((r) => r.table === 'decisions' && r.id === record.currentId),
-          ...rankAnswers(results, record),
-          evidence: rankAnswers(ask(topic[form], 'messages').results, record).current,
+          session: results.some((r) => sessionOf(r) === record.currentSession),
+          ...rankAnswers(results, topic, record),
+          evidence: rankAnswers(ask(topic[form], 'messages').results, topic, record).current,
         };
       });
       const revised = asked.filter((a) => a.revised);
       const middle = percentile(asked.map((a) => a.record.currentIndex!), 50);
-      const unanswerable = UNANSWERABLE.map((query) => ask(query[form]).results.length > 0);
+      const unanswerable = UNANSWERABLE.map((query) => ask(query[form]));
 
       const rate = (name: string, flags: boolean[]) =>
         samples.push({ name, value: ratio(flags), unit: `ratio (n=${flags.length})`, scope });
       rate('decision_hit_at_1', asked.map((a) => a.decision === 0));
       rate('decision_hit_at_5', asked.map((a) => a.decision >= 0));
-      rate('session_hit_at_5', asked.map((a) => a.current >= 0));
-      rate('session_hit_at_5_older_half', asked.filter((a) => a.record.currentIndex! <= middle).map((a) => a.current >= 0));
-      rate('session_hit_at_5_newer_half', asked.filter((a) => a.record.currentIndex! > middle).map((a) => a.current >= 0));
+      rate('answer_hit_at_5', asked.map((a) => a.current >= 0));
+      rate('session_hit_at_5', asked.map((a) => a.session));
+      rate('session_hit_at_5_older_half', asked.filter((a) => a.record.currentIndex! <= middle).map((a) => a.session));
+      rate('session_hit_at_5_newer_half', asked.filter((a) => a.record.currentIndex! > middle).map((a) => a.session));
       rate('evidence_hit_at_5', asked.map((a) => a.evidence >= 0));
       rate('stale_ranked_first', revised.map((a) => a.stale >= 0 && (a.current < 0 || a.stale < a.current)));
       rate('empty', asked.map((a) => a.results.length === 0));
       rate('query_error', asked.map((a) => a.failed));
-      rate('false_hit', unanswerable);
+      rate('false_hit', unanswerable.map((u) => u.results.length > 0));
+      rate('false_hit_query_error', unanswerable.map((u) => u.failed));
       samples.push(
         {
           name: 'result_tokens_mean',
@@ -148,9 +167,9 @@ export async function runSuiteA(options: SuiteAOptions = {}): Promise<SuiteResul
       `Synthetic history (seed ${SCENARIO_SEED}), ${TOPICS.length} topics. One topic moves a ratio by ${(100 / TOPICS.length).toFixed(1)} points, so small differences mean little. Compare runs of this suite only with each other.`,
       'Retrieval only. No model answers the questions, so answer accuracy is not measured.',
       'Keyword path only: search() is what memory_search runs first. With an embedding service, memory_search retries a zero-hit global query semantically, and that retry is not measured here.',
-      'decision_hit counts the decision record. session_hit counts any record from the session that made the decision, including its messages and captured transcript. evidence_hit restricts the search to messages.',
+      'decision_hit counts the decision record. answer_hit also counts a message or captured transcript that contains the reply which made the decision. evidence_hit is the same restricted to messages. session_hit counts anything from that session, including small talk, so it is the loosest.',
       'stale_ranked_first counts revised topics only: the replaced answer came back without the current one, or above it. Superseded decision records are filtered by search(), so a stale hit comes from an old conversation.',
-      'false_hit is the share of questions about things never decided that still returned something.',
+      'false_hit is the share of questions about things never decided that still returned something. A question that failed to run returned nothing for the wrong reason: false_hit_query_error counts those.',
       'Decisions are written directly, as a perfect extractor would. Extraction quality is not measured.',
     ],
   };
