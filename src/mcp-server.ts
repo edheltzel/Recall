@@ -636,20 +636,20 @@ server.tool(
 			// Log memory usage for metrics
 			logMemoryUsage("memory_hybrid_search", query, results.length, project);
 
-			if (results.length === 0) {
-				return {
-					content: [{
-						type: "text",
-						text: readinessMessage ?? `No results found for: "${query}"`,
-					}],
-					...(readinessMessage ? { isError: true } : {}),
-				};
-			}
-
 			const modeNote = formatHybridModeNote(
 				embeddingsAvailable,
 				semanticBackend,
 			);
+
+			if (results.length === 0) {
+				return {
+					content: [{
+						type: "text",
+						text: readinessMessage ?? `No results found for: "${query}" ${modeNote}`,
+					}],
+					...(readinessMessage ? { isError: true } : {}),
+				};
+			}
 
 			// Single-sourced display shape (#240): this was a hand-copied duplicate
 			// of formatHybridResults, so the score-unit bug existed in two places

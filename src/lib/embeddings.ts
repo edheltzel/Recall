@@ -129,6 +129,12 @@ export interface EmbeddingServiceStatus {
   reason?: string;
 }
 
+/** Whether Ollama lists this exact model. Ollama reads a name without a tag as ':latest'. */
+export function servesModel(served: string[], model: string): boolean {
+  const tagged = (name: string) => (/:[^/]+$/.test(name) ? name : `${name}:latest`);
+  return served.some(name => tagged(name) === tagged(model));
+}
+
 /**
  * Check if Ollama embedding service is available
  */
@@ -141,7 +147,7 @@ export async function checkEmbeddingService(): Promise<EmbeddingServiceStatus> {
     }
 
     const data = await response.json() as { models?: Array<{ name: string }> };
-    const hasModel = data.models?.some(m => m.name.startsWith(EMBEDDING_MODEL)) ?? false;
+    const hasModel = servesModel(data.models?.map(m => m.name) ?? [], EMBEDDING_MODEL);
     return hasModel
       ? { ...service, available: true }
       : { ...service, available: false, reason: `Ollama is running at ${OLLAMA_URL} without ${EMBEDDING_MODEL} — run 'ollama pull ${EMBEDDING_MODEL}'` };

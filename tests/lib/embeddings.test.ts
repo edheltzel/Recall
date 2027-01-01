@@ -4,6 +4,7 @@ import {
   blobToEmbedding,
   cosineSimilarity,
   reciprocalRankFusion,
+  servesModel,
   EMBEDDING_DIMENSIONS,
   EMBEDDING_MODEL
 } from '../../src/lib/embeddings';
@@ -101,6 +102,17 @@ describe('reciprocalRankFusion', () => {
 
     expect(sharedScore).toBeGreaterThan(singleScore1);
     expect(sharedScore).toBeGreaterThan(singleScore2);
+  });
+});
+
+describe('servesModel', () => {
+  test('only the exact model counts, and a missing tag means latest', () => {
+    expect(servesModel(['qwen3-embedding:0.6b'], 'qwen3-embedding:0.6b')).toBe(true);
+    expect(servesModel(['qwen3-embedding:0.6b-other'], 'qwen3-embedding:0.6b')).toBe(false);
+    expect(servesModel(['nomic-embed-text:latest'], 'nomic-embed-text')).toBe(true);
+    expect(servesModel(['nomic-embed-text:v1.5'], 'nomic-embed-text')).toBe(false);
+    expect(servesModel(['host:5000/embed:latest'], 'host:5000/embed')).toBe(true);
+    expect(servesModel([], 'nomic-embed-text')).toBe(false);
   });
 });
 
