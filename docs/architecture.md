@@ -103,6 +103,10 @@ MCP (`recall-mcp`) and `agent-skills/` remain the cross-host agent surfaces.
 
 ## Database Tables
 
+Recall's episodic memory is the history of past sessions. The `sessions` table holds timestamps, project, working directory, branch, and source coding agent. The `messages` table holds captured conversation turns, and automatic-capture LoA entries hold summaries extracted from sessions.
+
+Saved notes are records that you or an agent add on purpose. You can think of decisions and learnings saved for later as semantic memory, meaning information you want to use again after the session ends. They have `user_authored` provenance. The extractor can also write decisions, learnings, and breadcrumbs to the same tables, with `extracted` provenance. Use provenance to tell them apart.
+
 | Table | Purpose | FTS5 Indexed |
 |-------|---------|:---:|
 | sessions | Cross-host session metadata (ID, timestamps, project, branch, source) | No |

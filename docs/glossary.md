@@ -7,6 +7,9 @@ Plain-language meanings for the terms Recall's docs use. If a word is missing, [
 | Term | Meaning |
 |------|---------|
 | **Host** | A coding agent Recall works with: Claude Code, Codex, Pi, OpenCode, omp, Grok, JCode, Cursor, Empryo. Also called a harness. |
+| **Episodic memory** | The searchable history of past sessions, made up of captured messages and session summaries. Sessions record timestamps, the coding agent, and the project. What gets saved depends on the coding agent. |
+| **Saved notes** | Decisions, learnings, and breadcrumbs that you or an agent add on purpose with `recall add` or `memory_add`. Recall can also extract these types automatically. Records added on purpose have `user_authored` provenance. |
+| **Persistent memory** | Records that remain in Recall's SQLite database after a session ends, until they're removed, expire, or are pruned. |
 | **Memory record** | One saved item in the database. Four kinds: message, decision, learning, breadcrumb. |
 | **Decision** | A choice and its reason ("Use SQLite - zero-config"). Can be superseded or reverted later. |
 | **Learning** | A problem and its solution ("Port 4000 busy - kill the process"). |
