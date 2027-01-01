@@ -21,7 +21,12 @@ export function literalQuery(text: string): string {
  * and 'C#' as the letter 'c'. Callers must check these against the record text.
  */
 export function symbolNames(text: string): string[] {
-  return [...new Set(text.toLowerCase().match(/[\p{L}\p{N}]+[+#]+/gu))];
+  return [...new Set(text.toLowerCase().match(/[\p{L}\p{N}]+[+#]+(?![\p{L}\p{N}+#])/gu))];
+}
+
+/** The same, for a query that is FTS5 syntax: outside quotes, '+' joins phrases. */
+export function quotedSymbolNames(query: string): string[] {
+  return symbolNames((query.match(/"[^"]*"/g) ?? []).join(' '));
 }
 
 /** Any of the meaningful words, or '' when there are none. */
@@ -35,9 +40,23 @@ export function anyWordQuery(text: string): string {
   return [...new Set(words)].slice(0, MAX_ANY_WORDS).map(quoted).join(' OR ');
 }
 
-/** Whether the writer used FTS5 operators, and so means exactly what they typed. */
-export function hasOperators(text: string): boolean {
-  return /["*^]|\b(AND|OR|NOT|NEAR)\b/.test(text);
+/** 'C++' and 'C#': the names anyWordQuery() has to leave out. */
+export function oneLetterSymbols(text: string): string[] {
+  return symbolNames(text).filter((name) => /^.[+#]/u.test(name)).slice(0, MAX_ANY_WORDS);
+}
+
+/** The index terms for symbol names, to be narrowed by checking the record text. */
+export function symbolQuery(names: string[]): string {
+  return names.map((name) => quoted(name.replace(/[+#]+$/, ''))).join(' OR ');
+}
+
+/**
+ * Whether the text holds anything but bare words. Only letters, digits, '_'
+ * and non-ASCII characters are bare in FTS5, so if such a query is valid, its
+ * writer used syntax and means exactly what they typed.
+ */
+export function hasSyntax(text: string): boolean {
+  return /[!-/:-@[-^`{-~]|\b(AND|OR|NOT|NEAR)\b/.test(text);
 }
 
 /** Whether FTS5 refused the query text itself, as opposed to the database failing. */

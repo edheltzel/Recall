@@ -15,7 +15,7 @@ mock.module('../src/lib/embeddings', () => ({
 import { setupTestDb, teardownTestDb } from './helpers/setup';
 import { getDb } from '../src/db/connection';
 import { embeddingToBlob } from '../src/lib/embeddings';
-import { createSession, addDecision } from '../src/lib/memory';
+import { createSession, addBreadcrumb, addDecision } from '../src/lib/memory';
 import { ingestHostTranscript } from '../src/lib/host-ingest';
 
 let hybridSearch: typeof import('../src/mcp-server')['hybridSearch'];
@@ -50,6 +50,18 @@ describe('hybridSearch FTS5 fallback when the embedding model/backend is absent 
     expect(results.length).toBeGreaterThan(0);
     expect(results.every(r => r.source === 'fts')).toBe(true);
     expect(results.some(r => r.content.includes('quokka meridian'))).toBe(true);
+  });
+
+  test('the type preference survives the fallback to partial matches', async () => {
+    for (const content of ['Glaze the ceramic kettle', 'Paint the fence', 'Sweep the yard', 'Mend the gate']) {
+      addDecision({ decision: content, status: 'active' });
+      addBreadcrumb({ content, importance: 5 });
+    }
+    for (const biasType of ['decisions', 'breadcrumbs'] as const) {
+      const { results, closest } = await hybridSearch('which ceramic numbat?', { biasType, limit: 1 });
+      expect(closest).toBe(true);
+      expect(results.map(r => r.table)).toEqual([biasType]);
+    }
   });
 
   test('returns physical results with typed lifecycle readiness', async () => {

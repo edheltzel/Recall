@@ -9,6 +9,7 @@ import { anyWordQuery } from '../../src/lib/fts-query';
 import {
   addBreadcrumb,
   addDecision,
+  createLoaEntry,
   getLastSearchErrors,
   getLastSearchReadiness,
   search,
@@ -26,6 +27,7 @@ describe('plain-language search', () => {
     addBreadcrumb({ content: 'The user-facing C++ module was removed', importance: 5 });
     addDecision({ decision: 'Drop the vitamin c banner', status: 'active' });
     addDecision({ decision: 'Port the importer', reasoning: 'The C# version leaks memory', status: 'active' });
+    createLoaEntry({ title: 'Toolchain notes', description: 'Moving off C++', tags: 'C#', fabric_extract: 'Summary of the move.' });
     // A lifecycle capture activates the second message index, which has its own query path.
     ingestCaptureText({
       contract: 1, harness: 'bench', event: 'session_end', text: 'We renamed the coupon banner', sessionId: 's1', project: 'demo',
@@ -47,11 +49,27 @@ describe('plain-language search', () => {
   });
 
   test('C++ and C# are not the letter c', () => {
-    expect(contents(search('C++'))).toEqual(['The user-facing C++ module was removed']);
+    const inRecords = (query: string) => contents(search(query)).filter((content) => !content.startsWith('Toolchain'));
+    expect(inRecords('C++')).toEqual(['The user-facing C++ module was removed']);
     // Found through the reasoning, which is indexed but not shown.
-    expect(contents(search('c#?'))).toEqual(['Port the importer']);
+    expect(inRecords('c#?')).toEqual(['Port the importer']);
     expect(searchClosest('F#')).toEqual({ results: [], closest: false });
-    expect(contents(searchClosest('which C# wombat importer?').results)).toEqual(['Port the importer']);
+    expect(contents(searchClosest('which C# wombat importer?').results)).toContain('Port the importer');
+  });
+
+  test('a question whose only telling word is C++ still finds it, and only it', () => {
+    const { results, closest } = searchClosest('How did we use C++?');
+    expect(closest).toBe(true);
+    expect(contents(results)).toContain('The user-facing C++ module was removed');
+    expect(contents(results)).not.toContain('Drop the vitamin c banner');
+    expect(contents(results)).not.toContain('Port the importer');
+  });
+
+  test('symbols are checked in every indexed field', () => {
+    for (const query of ['description:"C++"', 'tags:"C#"']) {
+      expect(search(query).map((r) => r.table)).toEqual(['loa']);
+    }
+    expect(search('description:"F#"')).toEqual([]);
   });
 
   test('a database failure is reported, not mistaken for odd query text', () => {
@@ -71,6 +89,26 @@ describe('plain-language search', () => {
     expect(contents(search('decision:bun', { table: 'decisions' }))).toEqual(['Use bun as the package manager']);
   });
 
+  test('a column filter never turns into plain words, in any table', () => {
+    const id = addBreadcrumb({ content: 'The decision leaks were discussed', importance: 5 });
+    // 'leaks' is in a decision's reasoning, and 'decision leaks' is in the breadcrumb.
+    expect(search('decision:leaks')).toEqual([]);
+    expect(searchClosest('decision:leaks')).toEqual({ results: [], closest: false });
+    expect(search('decision:bun', { table: 'breadcrumbs' })).toEqual([]);
+    expect(getLastSearchErrors()).toEqual([]);
+    getDb().prepare('DELETE FROM breadcrumbs WHERE id = ?').run(id);
+  });
+
+  test('one damaged index does not change how the others read plain text', () => {
+    getDb().exec('ALTER TABLE learnings_fts RENAME TO learnings_fts_away');
+    try {
+      expect(contents(search('bun.lock'))).toEqual(["Don't edit src/db/vec.ts or bun.lock by hand"]);
+      expect(getLastSearchErrors()).toHaveLength(1);
+    } finally {
+      getDb().exec('ALTER TABLE learnings_fts_away RENAME TO learnings_fts');
+    }
+  });
+
   test('a question finds the closest record, best match first, and says it is not exact', () => {
     const { results, closest } = searchClosest('Which package manager do we use here?');
     expect(closest).toBe(true);
@@ -87,6 +125,11 @@ describe('plain-language search', () => {
   test('a query written with operators is never loosened', () => {
     expect(searchClosest('bun AND wombat')).toEqual({ results: [], closest: false });
     expect(searchClosest('"manager package"')).toEqual({ results: [], closest: false });
+    expect(searchClosest('manager + package')).toEqual({ results: [], closest: false });
+  });
+
+  test('a miss with no partial match is not called a closest match', () => {
+    expect(searchClosest('zanzibar quokka?')).toEqual({ results: [], closest: false });
   });
 
   test('prose that merely contains an operator word is still loosened', () => {

@@ -50,6 +50,7 @@ import {
 	getLastSearchReadiness,
 	bumpAccess,
 	SEARCH_TABLES,
+	type SearchTable,
 	recentMessages,
 	recentDecisions,
 	recentLearnings,
@@ -284,7 +285,7 @@ function lifecycleReadinessMessage(
  */
 export async function hybridSearch(
 	query: string,
-	options: { project?: string; limit?: number },
+	options: { project?: string; limit?: number; biasType?: SearchTable },
 ): Promise<{
 	results: Array<{
 		table: string;
@@ -306,6 +307,7 @@ export async function hybridSearch(
 	// 1. FTS5 keyword search
 	const { results: ftsResults, closest } = searchClosest(query, {
 		project: options.project,
+		biasType: options.biasType,
 		limit: limit * 2,
 	});
 	const readiness = getLastSearchReadiness();
@@ -548,6 +550,7 @@ server.tool(
 			if (shouldFallbackToHybrid(results.length, table)) {
 				const hybrid = await hybridSearch(query, {
 					project,
+					biasType: bias_type,
 					limit,
 				});
 				const outcome = buildHybridFallbackOutcome(
@@ -680,7 +683,7 @@ server.tool(
 			const modeNote = formatHybridModeNote(
 				embeddingsAvailable,
 				semanticBackend,
-				closest && results.length > 0,
+				closest,
 			);
 
 			if (results.length === 0) {

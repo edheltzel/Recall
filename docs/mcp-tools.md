@@ -24,7 +24,7 @@ Use `table` when you need a **hard filter** to one record type. Use `bias_type` 
 
 **Returns:** Matching records as text: table, id, project, created time, a content preview, and Record Provenance (`verbatim`, `user_authored`, `extracted`, `derived`, or `unknown` for legacy rows that predate provenance).
 
-Every word must appear in a record for it to match. When no record qualifies, the tool returns the closest matches instead and says so: records that share some of the words, plus semantic matches when an embedding service is running and no `table` is set. A query written with FTS5 operators is taken literally and never loosened. Text that is not valid FTS5, such as a question mark or a file path, is searched as plain words.
+Every word must appear in a record for it to match. When no record qualifies, the tool returns the closest matches instead and says so: records that share some of the words, plus semantic matches when an embedding service is running and no `table` is set. A query written with FTS5 syntax, including a column filter such as `decision:bun`, is taken literally: its keywords are never loosened, and a miss can only be followed by results labelled as semantic matches. Text that is not valid FTS5, such as a question mark or a file path, is searched as plain words.
 
 ```js
 // Only decisions
