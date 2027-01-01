@@ -566,4 +566,74 @@ describe('vector index and marker (issue #241)', () => {
     await runRepair({ execute: true }, downDeps);
     expect(vecIndexHealth(getDb()).inSync).toBe(true);
   });
+
+  vecTest('an old-format index survives opening, a dry run and --no-reindex, and --execute replaces it', async () => {
+    seedEmbeddedWithoutIndex();
+    getDb().exec(`DROP TABLE vec_embeddings;
+      CREATE VIRTUAL TABLE vec_embeddings USING vec0(
+        source_table TEXT, source_id INTEGER, embedding float[${EMBEDDING_DIMENSIONS}] distance_metric=cosine
+      );
+      INSERT INTO vec_embeddings (source_table, source_id, embedding)
+        SELECT source_table, source_id, embedding FROM embeddings;`);
+    closeDb();
+    const index = () => ({
+      rows: (getDb().prepare('SELECT COUNT(*) AS c FROM vec_embeddings').get() as { c: number }).c,
+      legacy: (getDb().prepare(`SELECT sql FROM sqlite_master WHERE name = 'vec_embeddings'`).get() as { sql: string })
+        .sql.includes('distance_metric=cosine'),
+    });
+
+    await runRepair({}, downDeps);
+    expect(logged.join('\n')).toContain('Would rebuild.');
+    await runRepair({ execute: true, reindex: false }, downDeps);
+    expect(index()).toEqual({ rows: 1, legacy: true });
+
+    await runRepair({ execute: true }, downDeps);
+    expect(index()).toEqual({ rows: 1, legacy: false });
+    expect(vecIndexHealth(getDb()).inSync).toBe(true);
+  });
+
+  // A real process: other test files replace the embeddings module for this one.
+  vecTest('re-running recall dump with a different vector marks the index stale', async () => {
+    const sessionId = 'codex-redump';
+    const content = 'Always rebuild the vector index after an embedding is replaced.';
+    ingestHostTranscript({
+      source: 'codex', sessionId, project: 'recall-test', watermark: 'bytes:42', finalize: true,
+      messages: [{ role: 'user', content, timestamp: '2026-08-12T12:00:00.000Z' }],
+    });
+    let fill = 0.1;
+    const ollama = Bun.serve({
+      port: 0,
+      fetch: (request) => Response.json(new URL(request.url).pathname === '/api/tags'
+        ? { models: [{ name: EMBEDDING_MODEL }] }
+        : { embedding: new Array<number>(EMBEDDING_DIMENSIONS).fill(fill) }),
+    });
+    const home = dirname(process.env.RECALL_DB_PATH!);
+    const dump = async () => {
+      const child = Bun.spawn(
+        ['bun', join(import.meta.dir, '../../src/index.ts'), 'dump', 'Redump', '--skip-fabric', '--stdin'],
+        {
+          env: { ...process.env, HOME: home, OLLAMA_URL: `http://localhost:${ollama.port}`, EMBEDDING_MODEL },
+          stdin: new Blob([JSON.stringify({
+            contract: 1, harness: 'codex', session_id: sessionId, project: 'recall-test',
+            messages: [{ role: 'assistant', content, timestamp: '2026-08-12T12:00:01.000Z' }],
+          })]),
+          stdout: 'ignore',
+          stderr: 'pipe',
+        },
+      );
+      const stderr = await new Response(child.stderr).text();
+      expect({ code: await child.exited, stderr }).toMatchObject({ code: 0 });
+    };
+    try {
+      await dump();
+      await runRepair({ execute: true }, downDeps);
+      expect(vecIndexHealth(getDb())).toMatchObject({ indexed: 1, expected: 1, inSync: true });
+
+      fill = 0.2;
+      await dump();
+      expect(vecIndexHealth(getDb())).toMatchObject({ indexed: 1, expected: 1, inSync: false });
+    } finally {
+      ollama.stop(true);
+    }
+  });
 });

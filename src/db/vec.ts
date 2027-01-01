@@ -108,15 +108,19 @@ function vecTableSql(db: Database): string | undefined {
   ).get() as { sql: string } | null)?.sql;
 }
 
-/** Create the vec0 index table (idempotent). Caller ensures vec is loaded.
- *  Self-heals a pre-#217 cosine-metric index: the metric is baked into the
- *  vec0 DDL, so a legacy table is dropped here and re-synced from the
- *  canonical BLOBs by the next ensureVecIndexSynced (counts now differ). */
+/** Create the vec0 index table if there is none. Runs on every open, so it
+ *  never touches an existing index. Caller ensures vec is loaded. */
 export function createVecTable(db: Database): void {
+  db.exec(vecTableDdl());
+}
+
+/** Make the table ready to be rebuilt. The metric is baked into the vec0 DDL,
+ *  so a pre-#217 cosine-metric index is replaced, not reused. */
+function prepareVecRebuild(db: Database): void {
   if (legacyCosineIndex(vecTableSql(db))) {
     db.exec('DROP TABLE IF EXISTS vec_embeddings');
   }
-  db.exec(vecTableDdl());
+  createVecTable(db);
 }
 
 export interface VecIndexHealth {
@@ -155,7 +159,7 @@ export function vecIndexHealth(db: Database): VecIndexHealth {
  */
 export function reindexVec(db: Database): number {
   if (!vecAvailable) return 0;
-  createVecTable(db);
+  prepareVecRebuild(db);
   const rebuild = db.transaction(() => {
     db.exec('DELETE FROM vec_embeddings');
     // vec_normalize: the index stores unit vectors so the default L2 metric
@@ -220,7 +224,7 @@ export function ensureVecIndexSynced(db: Database): boolean {
   if (syncedThisProcess && !dirty) return true;
   syncInFlight = true;
   try {
-    createVecTable(db);
+    prepareVecRebuild(db);
     const { indexed, expected, inSync } = vecIndexHealth(db);
     if (!inSync) {
       // One-time O(n) rebuild (~4s @100k) inside the first vector query after
