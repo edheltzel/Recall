@@ -103,10 +103,24 @@ describe('showRecord', () => {
     expect(source.messages).toHaveLength(4);
   });
 
+  test('a long message result is shown whole', () => {
+    captureSession([`${'padding '.repeat(500)}the wombat ruling`]);
+    const hit = search('wombat', { table: 'messages' })[0];
+    expect(showRecord('messages', hit.id)!.text).toContain('the wombat ruling');
+  });
+
   test('a captured LoA entry opens with its own messages', () => {
     captureSession(['Should we keep the wombat cache?', 'Yes, keep the wombat cache for now.']);
     const { id } = getDb().prepare('SELECT id FROM loa_entries').get() as { id: number };
     expect(showRecord('loa', id)!.source.stored).toBe(2);
+  });
+
+  test('an LoA entry that records only its session finds the stored messages', () => {
+    captureSession(['Should we keep the wombat cache?', 'Yes, keep the wombat cache for now.']);
+    const loa = { title: 'Wombat cache', fabric_extract: 'Keep the wombat cache.', session_id: SESSION };
+    const { source } = showRecord('loa', createLoaEntry(loa))!;
+    expect(source.stored).toBe(2);
+    expect(source.matchId).not.toBeNull();
   });
 
   test('a long passage is cut around the matching words', () => {

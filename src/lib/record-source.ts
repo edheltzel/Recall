@@ -92,7 +92,7 @@ function openRecord(table: SearchTable, id: number): OpenedRecord | undefined {
       const message = getDb().prepare('SELECT * FROM published_messages WHERE id = ?').get(id) as Message | null;
       return message ? {
         fields: [['Role', message.role], ['When', message.timestamp], ['Project', message.project], ['Record', provenanceLabel(message.provenance)]],
-        body: [],
+        body: [['Message', message.content]],
         sessionId: message.session_id,
         matchText: '',
         message,
@@ -131,10 +131,13 @@ export function closestMessage(messages: Message[], text: string): number {
 function findSource(record: OpenedRecord): RecordSource {
   const db = getDb();
   const { sessionId } = record;
+  const { loa } = record;
   // An old LoA entry with an id range but no session spans whatever was written
-  // at the time, including other sessions, so its range proves nothing.
-  const messages = record.loa
-    ? sessionId === null && !record.loa.source_ids ? [] : getLoaMessages(record.loa.id!)
+  // at the time, including other sessions, so its range proves nothing. Entries
+  // from the Claude Stop hook record only their session.
+  const exact = loa && (loa.source_ids || (sessionId !== null && loa.message_range_start));
+  const messages = exact
+    ? getLoaMessages(loa.id!)
     : sessionId === null
       ? []
       : db.prepare('SELECT * FROM published_messages WHERE session_id = ? ORDER BY timestamp, id').all(sessionId) as Message[];
@@ -182,7 +185,9 @@ function renderSource(table: SearchTable, source: RecordSource, matchText: strin
   const note = table === 'messages' ? session : `${session} Closest passage by shared words (→), not a recorded link:`;
   const passages = source.messages.map((message) => {
     const match = message.id === source.matchId;
-    const text = excerpt(message.content, match ? PASSAGE_CHARS : NEIGHBOUR_CHARS, matchText);
+    // A message result already shows its full text above, so here it only needs placing.
+    const limit = match && table !== 'messages' ? PASSAGE_CHARS : NEIGHBOUR_CHARS;
+    const text = excerpt(message.content, limit, matchText);
     return `${match ? '→ ' : ''}[messages#${message.id}] ${message.role}, ${message.timestamp}\n${text}`;
   });
   return [note, ...passages].join('\n\n');

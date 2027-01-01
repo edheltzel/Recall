@@ -150,7 +150,7 @@ Open one search result in full, with the conversation it came from. Search resul
 | table | string | yes | — | Table from the search result: `messages`, `loa`, `decisions`, `learnings`, `breadcrumbs` |
 | id | number | yes | — | Record id from the search result (`[decisions#12]` is table `decisions`, id `12`) |
 
-**Returns:** The full record (including whether a decision was superseded), then its source:
+**Returns:** The full record (including whether a decision was superseded), then its source. Only a very long LoA extract is cut, and the output then names `loa_show` for the rest.
 
 - For a message, the messages around it.
 - For other records, the passage in the same session that shares the most telling words, with the messages around it. This is a match by wording, not a recorded link, and the output says so.
