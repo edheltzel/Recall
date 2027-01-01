@@ -21,7 +21,7 @@ export function literalQuery(text: string): string {
  * and 'C#' as the letter 'c'. Callers must check these against the record text.
  */
 export function symbolNames(text: string): string[] {
-  return [...new Set(text.toLowerCase().match(/[\p{L}\p{N}]+[+#]+(?![\p{L}\p{N}+#])/gu))];
+  return [...new Set(text.toLowerCase().match(/[\p{L}\p{N}]+[+#]+/gu))];
 }
 
 /** The same, for a query that is FTS5 syntax: outside quotes, '+' joins phrases. */
