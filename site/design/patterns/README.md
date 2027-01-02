@@ -1,6 +1,6 @@
 # Pattern library
 
-Shared building blocks for every project website. Plain CSS first, so the same classes work in Next.js, Astro or a static page. Rules and reasons live in [`DESIGN.md`](../../DESIGN.md). Open [`design/index.html`](../index.html) to see every pattern rendered.
+Shared building blocks for every project website. Plain CSS first, so the same classes work in Next.js, Astro or a static page.
 
 ## Files
 
@@ -14,7 +14,7 @@ Shared building blocks for every project website. Plain CSS first, so the same c
 
 ## Required skin for both frameworks
 
-This copy of `tokens.css` reads Recall's palette. Copy [the skin](../../src/styles/landing/tokens.css) alongside it as `skin.css` and import it after the pattern styles, or map the roles to your own palette before use. [Recall's base stylesheet](../../src/styles/landing/base.css) shows the import order and reduced-motion rules. Keep a visible keyboard outline for inputs as in the [guide](../index.html).
+This copy of `tokens.css` reads Recall's palette. Copy [the skin](../../src/styles/landing/tokens.css) alongside it as `skin.css` and import it after the pattern styles, or map the roles to your own palette before use. [Recall's base stylesheet](../../src/styles/landing/base.css) shows the import order and reduced-motion rules. Keep a visible keyboard outline for inputs.
 
 The two sample theme helpers assume readable storage containing only `light`, `dark` or no value. For Auto and blocked storage, follow [Recall's pre-paint script](../../src/components/landing/ThemeScript.astro) instead.
 
@@ -24,7 +24,7 @@ The two sample theme helpers assume readable storage containing only `light`, `d
 2. In `globals.css`: `@import "tailwindcss";` then `@import "../design/tailwind.css";`. Without Tailwind, import `tokens.css` and `patterns.css`.
 3. Load the two fonts with `next/font` as the variables `--font-words` and `--font-data` on `<html>`.
 4. Put `<script dangerouslySetInnerHTML={{ __html: themeScript("<project>-theme") }} />` in `<head>` and `suppressHydrationWarning` on `<html>`.
-5. Build the landing page from `react/patterns.tsx` in the order `DESIGN.md` section 5 gives.
+5. Build the landing page from `react/patterns.tsx` in this order: header, hero, numbered sections, closing line, footer.
 
 ## Adopt in Astro
 
@@ -32,7 +32,7 @@ The two sample theme helpers assume readable storage containing only `light`, `d
 2. Import `tokens.css` and `patterns.css` in the base layout frontmatter, or `tailwind.css` from the Tailwind entry file.
 3. Load the fonts (Astro fonts API or `@fontsource`) and set `--font-words` and `--font-data` on `:root`.
 4. Put `<ThemeScript storageKey="<project>-theme" />` in `<head>`.
-5. Build the landing page from `astro/*.astro`.
+5. Build the landing page from `astro/*.astro` in the same order.
 
 ## Re-skin a project
 

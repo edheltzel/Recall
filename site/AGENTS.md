@@ -9,7 +9,7 @@ The public site at https://recall.edheltzel.codes: the landing page at `/` and t
 ## Ownership
 
 - `src/pages/index.astro`, `src/layouts/Landing.astro`, `src/components/landing/`, `src/styles/landing/`, `src/scripts/`, `src/site.ts`, `public/loop/`, `public/og.png` — the landing page, its design and artwork. `scripts/og.py` regenerates `public/og.png`.
-- [DESIGN.md](DESIGN.md) defines the shared landing system and Recall skin. [design/index.html](design/index.html) renders the guide locally after npm ci. Keep design/ out of the public build.
+- `design/patterns/` is the shared pattern code the landing page is built from; [its README](design/patterns/README.md) covers use. Design documents (the system rules, rendered guide and alignment prompt) live in the local `.agents/atlas/specs/site-design/`, never in `site/`.
 - `src/docs.ts` — the only list of published docs: file, URL, sidebar group and label.
 - `src/lib/docs-loader.ts` — reads those files from `../docs` at build time (title from the first `#` heading, meta description from the first prose paragraph, GitHub-relative links rewritten to site or GitHub URLs).
 - `src/pages/docs/[...slug].astro` — the docs route; the rest of `src/` (layouts, `components/ui/`, `pages/`, `styles/globals.css`) is the Nimbus starter, branded.
