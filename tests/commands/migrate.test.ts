@@ -57,6 +57,7 @@ function peerWriteAfter(progress: string, path: string) {
 
 function runMigrateCli(to: string): string {
   return execFileSync(process.execPath, [join(import.meta.dir, '../../src/index.ts'), 'migrate', '--to', to], {
+    cwd: tempDir,
     env: { ...process.env, HOME: tempDir, RECALL_HOME: join(tempDir, '.agents', 'Recall') },
     encoding: 'utf-8',
   });
@@ -219,6 +220,32 @@ describe('recall migrate', () => {
       expect(runMigrateCli(destDb)).toContain('Migration complete');
       expect(readFileSync(settings, 'utf8')).toBe(body);
       expect(existsSync(destDb)).toBe(true);
+    });
+
+    test.each([
+      ['the current project', 'settings.local.json', '.'],
+      ['a parent folder', 'settings.json', 'nested'],
+    ])('a project override in %s blocks the move before any file changes', (_where, name, cwd) => {
+      const project = join(tempDir, 'project');
+      mkdirSync(join(project, '.claude'), { recursive: true });
+      mkdirSync(join(project, cwd), { recursive: true });
+      writeFileSync(settings, JSON.stringify({ env: { RECALL_DB_PATH: destDb } }));
+      const override = join(project, '.claude', name);
+      writeFileSync(override, JSON.stringify({ env: { RECALL_DB_PATH: srcDb } }));
+      const previous = process.cwd();
+      process.chdir(join(project, cwd));
+      try {
+        expect(() => withExitThrow(() => runMigrate({ to: destDb }, tempDir))).toThrow('exit:1');
+        expect(capturedErr.join(' ')).toContain(name);
+        expect(existsSync(srcDb)).toBe(true);
+        expect(existsSync(destDb)).toBe(false);
+
+        writeFileSync(override, JSON.stringify({ env: { RECALL_DB_PATH: destDb } }));
+        runMigrate({ to: destDb }, tempDir);
+        expect(existsSync(destDb)).toBe(true);
+      } finally {
+        process.chdir(previous);
+      }
     });
   });
 

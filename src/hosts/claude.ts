@@ -1,6 +1,6 @@
 import { existsSync } from 'fs';
 import { execFileSync } from 'child_process';
-import { join } from 'path';
+import { dirname, join } from 'path';
 import type { McpConfigTarget, NativeHostAdapter } from './types.js';
 import {
   classifyClaudePluginState,
@@ -104,6 +104,14 @@ export function inspectClaudeCli(
   return { path, warnings };
 }
 
+/** `env.RECALL_DB_PATH` from a Claude settings file: undefined when unset, null when the file is unreadable. */
+function settingsDbPath(file: string): unknown {
+  const state = readJsoncObjectState(file);
+  if (!state) return state;
+  const { env } = state;
+  return env && typeof env === 'object' && 'RECALL_DB_PATH' in env ? env.RECALL_DB_PATH : undefined;
+}
+
 export const claudeHost: NativeHostAdapter = {
   id: 'claude',
   displayName: 'Claude Code',
@@ -113,8 +121,20 @@ export const claudeHost: NativeHostAdapter = {
     if (status === 'unknown') return 'Cannot determine the Claude plugin state. Check the plugin registry and settings.';
     if (status !== 'active') return;
     const { settings } = claudePaths(home);
-    const env = readJsoncObjectState(settings)?.env;
-    if (env && typeof env === 'object' && 'RECALL_DB_PATH' in env && env.RECALL_DB_PATH === destination) return;
-    return `The active Claude plugin does not use user MCP entries. Set env.RECALL_DB_PATH in ${settings} to ${destination} before migrating.`;
+    if (settingsDbPath(settings) !== destination) {
+      return `The active Claude plugin does not use user MCP entries. Set env.RECALL_DB_PATH in ${settings} to ${destination} before migrating.`;
+    }
+    // Project settings override the user file. Only the current project and its parents are discoverable.
+    for (let dir = process.cwd(); ; dir = dirname(dir)) {
+      for (const name of ['settings.local.json', 'settings.json']) {
+        const file = join(dir, '.claude', name);
+        const path = settingsDbPath(file);
+        if (path === null) return `Cannot read ${file}. Fix it before migrating.`;
+        if (path !== undefined && path !== destination) {
+          return `${file} sets env.RECALL_DB_PATH to another database and overrides your user settings. Change it to ${destination} or remove it before migrating.`;
+        }
+      }
+      if (dir === dirname(dir)) return;
+    }
   },
 };
