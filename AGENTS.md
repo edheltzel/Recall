@@ -126,7 +126,7 @@ Before adding code or content, search for an existing definition and extend it. 
 - Empryo setup reuses Claude Stop. `lib/empryo-mcp.ts` owns registration and skill receipts; never register a second capture hook.
 
 - **Runtime**: Bun (not Node). Uses `bun:sqlite` directly. Shebangs are `#!/usr/bin/env bun`.
-- **npm name**: never install `recall-memory` from the npm registry (unrelated package, #312); use the source checkout or a local `npm pack` tarball.
+- **npm name**: keep `package.json` private while `recall-memory` belongs to an unrelated registry package (#312). Install from source or a local `npm pack` tarball.
 - **Build**: tsup produces ESM. Build script replaces node shebang with bun shebang.
 - **Database**: SQLite at `~/.agents/Recall/recall.db` (override via `RECALL_DB_PATH`; legacy `MEM_DB_PATH` still accepted). WAL mode. FTS5 full-text search with sync triggers.
 - **Install layout**: Canonical files live under `~/.agents/Recall/` (`shared/hooks/`, `shared/skills/`, `opencode/plugins/`, `grok/hooks/`, `MEMORY/`, `backups/`). That is the only install root: there is no user-facing relocation and no root discovery at runtime (`RECALL_DIR` is the lifecycle scripts' internal variable; its env default exists only so tests and e2e harnesses can sandbox the tree). Claude lifecycle hooks and OpenCode integration receive **per-file symlinks** back to canonicals; when the optional Claude plugin is active, it owns skills + MCP and the installer reconciles the legacy duplicates. Pi loads `pi/*.ts` and the canonical Agent Skills from the root package's native `package.json#pi` manifest; its MCP adapter and `mcp.json` registration remain separate because Pi packages have no MCP resource. Grok receives one managed global lifecycle-hook symlink from `grok/hooks/`; Codex lifecycle hooks stay in its native plugin. The collision rule in `lib/install-lib.sh:recall_link` backs up any existing user file before replacing it with a symlink.
@@ -187,7 +187,7 @@ When the user requests a durable behavior change, record it here or in the relev
 - **Ponytail simplification** (Ed, 2026-09-16): apply concrete, verified code simplifications. Do not commit Ponytail benchmark reports or scoreboard artifacts, or treat published benchmark percentages as targets for this repo. Existing Recall benchmarks are separate and stay untouched unless requested.
 - **Jev is optional** (Ed, 2026-09-23). Core install, hooks, and ingest must work with no Jev key and no TypeSafe account. When `JEV_RECALL_KEY` is missing or blank in the process environment and absent from `~/.env`, ingest skips scoring and writes candidates unchanged; skipping Jev does not fail ingestion. A non-blank environment value always wins; otherwise Recall reads `JEV_RECALL_KEY` from `$HOME/.env` (Ed, 2026-10-10). Never print or copy the key. (Recall decision #4571.)
 
-- **Auto-merge low-risk PRs** (Ed, 2026-10-11). When Ed calls a PR low risk, or the no-mistakes review rates it low risk, and CI is green, it is not a draft, and nothing blocks it, the agent merges it without asking. Medium or high risk, drafts, and blocked PRs wait for Ed. (Recall decision #4620.)
+- **Auto-merge low-risk PRs** (Ed, 2026-10-11). When Ed calls a PR low risk, and CI is green, it is not a draft, and nothing blocks it, the agent merges it without asking. Medium or high risk, drafts, and blocked PRs wait for Ed. (Recall decision #4620.)
 
 ## Child DOX Index
 

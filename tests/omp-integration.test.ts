@@ -314,6 +314,31 @@ describe('omp native extension', () => {
     expect(code).not.toBe(0);
   });
 
+  test.skipIf(process.platform === 'win32')('abort kills a TERM-resistant grandchild after its parent exits', async () => {
+    const ac = new AbortController();
+    let pid = 0;
+    const run = runBoundedChild('/bin/sh', [
+      '-c', 'trap "" TERM; sleep 15 </dev/null >/dev/null 2>&1 & echo $!; trap - TERM; wait',
+    ], '', ac.signal, chunk => {
+      pid = Number(chunk.trim());
+      ac.abort();
+    });
+    try {
+      await run;
+      expect(pid).toBeGreaterThan(1);
+      const running = () => {
+        const ps = Bun.spawnSync(['ps', '-o', 'stat=', '-p', String(pid)]);
+        return ps.exitCode === 0 && !ps.stdout.toString().trim().startsWith('Z');
+      };
+      for (let i = 0; i < 40 && running(); i++) await Bun.sleep(25);
+      expect(running()).toBe(false);
+    } finally {
+      if (pid > 1) {
+        try { process.kill(pid, 'SIGKILL'); } catch {}
+      }
+    }
+  });
+
   test('in-flight abort cancels a hung runChild', async () => {
     const messages: string[] = [];
     const ac = new AbortController();

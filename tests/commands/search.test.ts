@@ -48,6 +48,13 @@ describe('runSearch provenance display contract (issue #42)', () => {
     teardownTestDb();
   });
 
+  test('a piped result never writes a header separately from its preview', () => {
+    const writes: string[] = [];
+    console.log = text => { writes.push(String(text)); };
+    runSearch('quizzacious', { table: 'decisions' });
+    expect(writes.find(text => text.includes('[decisions#'))).toContain('quizzacious known decision');
+  });
+
   test('default display stays quiet for known provenance and flags unknown', () => {
     runSearch('quizzacious', {});
 

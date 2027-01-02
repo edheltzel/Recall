@@ -153,6 +153,11 @@ describe('npm package: shims resolve bundled scripts under a packaged layout', (
     return { stdout: r.stdout ?? '', stderr: r.stderr ?? '', status: r.status ?? 1 };
   }
 
+  test('the local tarball cannot be published under the unrelated registry name', async () => {
+    const pkg = await Bun.file(join(pkgRoot, 'package.json')).json();
+    expect(pkg.private).toBe(true);
+  });
+
   test('bundled package resolves update.sh (npx realpath case)', () => {
     const r = runBin(join(pkgRoot, 'dist', 'index.js'), ['update', '--help'], env());
     expect(r.status).toBe(0);

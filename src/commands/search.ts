@@ -68,10 +68,9 @@ export function runSearch(query: string, options: SearchOptions): void {
   // Bump-on-use (issue #153): these results are surfaced to the user.
   bumpAccess(results);
 
-  console.log(closest
-    ? `No record has every word. Showing the ${results.length} closest:\n`
-    : `Found ${results.length} result(s):\n`);
-
+  const lines = [closest
+    ? `No record has every word. Showing the ${results.length} closest:`
+    : `Found ${results.length} result(s):`, ''];
   for (const result of results) {
     const preview = result.content.length > 100
       ? result.content.slice(0, 100) + '...'
@@ -82,8 +81,8 @@ export function runSearch(query: string, options: SearchOptions): void {
 
     const provenanceTag = formatProvenanceTag(result.provenance, options.showProvenance);
 
-    console.log(`[${result.table}#${result.id}]${projectTag} ${date}${provenanceTag}`);
-    console.log(`  ${preview.replace(/\n/g, ' ')}`);
-    console.log('');
+    lines.push(`[${result.table}#${result.id}]${projectTag} ${date}${provenanceTag}`,
+      `  ${preview.replace(/\n/g, ' ')}`, '');
   }
+  console.log(lines.join('\n'));
 }

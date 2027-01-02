@@ -54,7 +54,7 @@ Verify: `bun --version` — [bun.sh](https://bun.sh)
 
 ### Node.js
 
-Required for a source checkout. `bun run build` runs `node` after `tsup` to rewrite shebangs. Putting `recall` and `recall-mcp` on `PATH` is `bun link`; `npm link` is only the fallback when that link does not verify.
+Required for a source checkout. `bun run build` runs `node` after `tsup` to rewrite shebangs. Putting `recall` and `recall-mcp` on `PATH` is `bun link`; `npm link` is only the fallback when that link does not verify. With a temporary `HOME` outside the account home, the lifecycle scripts keep global links under that temporary home, even if the shell exports other Bun or npm paths.
 
 ```bash
 # macOS (Homebrew)
@@ -150,7 +150,7 @@ Recall has one install root: `~/.agents/Recall`. The runtime tree is not
 relocatable. `RECALL_DB_PATH`, `recall install --db-path`, and `./packaging/install.sh --db-path` may place the SQLite
 database elsewhere; they do not move the install root.
 
-Recall itself is not published to npm; the `recall-memory` package there is an unrelated project (see #312). Use a [source checkout](#source-checkout) for the canonical install, or a [local tarball](#local-tarball) when you need a packaged global binary.
+Recall is marked private to prevent npm publication under the current name; the `recall-memory` package there is an unrelated project (see #312). Use a [source checkout](#source-checkout) for the canonical install, or a [local tarball](#local-tarball) when you need a packaged global binary.
 
 ### Local tarball
 

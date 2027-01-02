@@ -503,6 +503,7 @@ run_bun_unlink() {
     return
   fi
 
+  recall_isolate_global_links
   if command -v bun &>/dev/null; then
     if [[ "$DRY_RUN" == "true" ]]; then
       echo "  [dry-run] would run: bun unlink"

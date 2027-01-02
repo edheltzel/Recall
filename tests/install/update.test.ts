@@ -181,6 +181,43 @@ fi
     }
   });
 
+  test('a sandbox HOME confines global links even with inherited Bun and npm paths', () => {
+    const root = mkdtempSync(join(tmpdir(), 'recall-links-'));
+    try {
+      const home = join(root, 'sandbox');
+      mkdirSync(home);
+      const outside = join(root, 'account');
+      const driver = [
+        'set -eo pipefail',
+        'source lib/install-lib.sh',
+        'RECALL_OS=linux',
+        'bun() { echo "$BUN_INSTALL:$BUN_INSTALL_GLOBAL_DIR:$BUN_INSTALL_BIN" > "$HOME/bun-paths"; return 1; }',
+        'sudo() { echo unsafe > "$HOME/sudo"; return 1; }',
+        'npm() { echo "$NPM_CONFIG_PREFIX:$npm_config_prefix" > "$HOME/npm-paths"; }',
+        'recall_verify_global_link() { return 0; }',
+        'recall_link_global',
+      ];
+      const child = spawnSync('bash', ['-c', driver.join('\n')], {
+        cwd: REPO,
+        encoding: 'utf8',
+        env: {
+          ...process.env, HOME: home, BUN_INSTALL: outside, BUN_INSTALL_GLOBAL_DIR: outside,
+          BUN_INSTALL_BIN: outside, NPM_CONFIG_PREFIX: outside, npm_config_prefix: outside,
+          RECALL_CRONTAB_BIN: '/bin/false',
+        },
+      });
+      const bun = join(home, '.bun');
+      expect(readFileSync(join(home, 'bun-paths'), 'utf8').trim()).toBe(
+        [bun, join(bun, 'install/global'), join(bun, 'bin')].join(':'),
+      );
+      expect(existsSync(join(home, 'sudo'))).toBe(false);
+      expect(readFileSync(join(home, 'npm-paths'), 'utf8').trim()).toBe([bun, bun].join(':'));
+      expect(child.status).toBe(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   test('legacy CLI bin cleanup removes only Recall-managed symlinks', () => {
     const tempRoot = mkdtempSync(join(tmpdir(), 'recall-bin-cleanup-'));
     try {
