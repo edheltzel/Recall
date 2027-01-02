@@ -475,7 +475,7 @@ describe('recall migrate', () => {
     expect(readFileSync(destDb + '-shm', 'utf8')).toBe('shm');
     // The database stayed at the destination, so its config must not go back to the peer's file.
     expect(JSON.parse(readFileSync(settings, 'utf8')).mcpServers['recall-memory'].env.RECALL_DB_PATH).toBe(destDb);
-    expect(capturedErr.join(' ')).toContain(`already using ${destDb}`);
+    expect(capturedErr.join(' ')).toContain(`migration wrote ${destDb} to: `);
   });
 
   test.each(['✓ Moved DB:', '✓ Patched'])('does not overwrite a host edit after %s', progress => {
@@ -487,6 +487,7 @@ describe('recall migrate', () => {
     expect(readFileSync(file, 'utf8')).toBe('peer');
     expect(capturedErr.join(' ')).toContain('changed');
     expect(existsSync(srcDb)).toBe(true);
+    expect(capturedErr.join(' ')).toContain(`the database is at ${srcDb}`);
     expect(atomicTempEntries(file)).toEqual([]);
   });
 

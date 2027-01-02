@@ -436,14 +436,16 @@ export function runMigrate(opts: MigrateOptions, home = recallUserHome()): void 
       }
       for (const ext of movedExts.reverse()) renameExclusive(dest + ext, src + ext);
       databaseAtSource = true;
+      problems.push(`the database is at ${src}; if you set RECALL_DB_PATH to ${dest} for this move, set it back before restarting any host`);
     } catch (rollbackError) {
       const message = rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
       problems.push(`failed to move database files back from ${dest} (${message}); snapshot: ${snapshotDir}`);
       // Configs follow the database: one restored to the old path would open whatever is there now.
       const committed = new Set(committedConfigs.map(({ path }) => path));
-      const stale = staged.map(({ write }) => write.target).filter(path => !committed.has(path));
-      if (committed.size) problems.push(`already using ${dest}: ${[...committed].join(', ')}`);
-      if (stale.length) problems.push(`still using ${src}, set RECALL_DB_PATH to ${dest} in: ${stale.join(', ')}`);
+      const unwritten = staged.map(({ write }) => write.target).filter(path => !committed.has(path));
+      if (committed.size) problems.push(`migration wrote ${dest} to: ${[...committed].join(', ')}`);
+      if (unwritten.length) problems.push(`migration did not change: ${unwritten.join(', ')}`);
+      problems.push(`check that RECALL_DB_PATH is ${dest} in each of them before restarting any host`);
     }
     for (const prior of databaseAtSource ? committedConfigs.reverse() : []) {
       try {
