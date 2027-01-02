@@ -6,7 +6,7 @@ Paste the block below into a new session inside the project you want to align. F
 Analyze this project's website and bring it in line with the shared design system.
 
 Inputs
-- Reference system: <path or URL to the reference DESIGN.md and design/patterns folder; default /Users/ed/Developer/MailClerk>
+- Reference system: <path or URL to the reference DESIGN.md and design/patterns folder>
 - Target: this repository's website (find it: src/app, site/, src/pages)
 - Skin: <"keep this project's colours, fonts and hero art" | "adopt the reference skin">
 - Scope: <"report only" | "report and migrate">
