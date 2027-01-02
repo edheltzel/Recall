@@ -16,7 +16,7 @@
   margin: 0;
   padding: 0 16px;
   border: 1px solid var(--b2);
-  border-radius: 12px;
+  border-radius: var(--r);
   background: linear-gradient(150deg, var(--s1), var(--bg));
   isolation: isolate;
 }
@@ -101,7 +101,7 @@
   color: var(--t2);
   background: var(--s1);
   border: 1px solid var(--b3);
-  border-radius: 7px;
+  border-radius: var(--r);
   cursor: pointer;
   transition: color 160ms, border-color 160ms;
 }

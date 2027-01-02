@@ -5,10 +5,13 @@
   --line: var(--b2);
   --edge: var(--b3);
   --surface: var(--s1);
-  --panel: var(--s2);
+  --panel: var(--s1);
   --soft: color-mix(in srgb, var(--ink) 6%, transparent);
   --dot: color-mix(in srgb, var(--ink) 16%, transparent);
-  --stop: oklch(0.505 0.213 27.518);
+  --stop: #b42318;
+  --ok: #1f7a3d;
+  --warn: #9a5b00;
+  --info: #1d5fbf;
   --accent: var(--acc);
 
   --font-sans: var(--font-words, "Geist Variable"), "Helvetica Neue", Arial, system-ui, sans-serif;
@@ -37,9 +40,12 @@
   --line: var(--b2);
   --edge: var(--b3);
   --surface: var(--s1);
-  --panel: var(--s2);
+  --panel: var(--s1);
   --soft: color-mix(in srgb, var(--ink) 8%, transparent);
   --dot: color-mix(in srgb, var(--ink) 14%, transparent);
-  --stop: oklch(0.704 0.191 22.216);
+  --stop: #f97066;
+  --ok: #5fd38a;
+  --warn: #f5c542;
+  --info: #7fb2ff;
   --accent: var(--acc);
 }

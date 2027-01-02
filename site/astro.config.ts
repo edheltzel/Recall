@@ -1,8 +1,8 @@
 import { defineConfig } from "astro/config";
 import tailwindcss from "@tailwindcss/vite";
 import nimbus, { defineConfig as defineNimbusConfig } from "@cloudflare/nimbus-docs";
-import { tableScroll } from "@cloudflare/nimbus-docs/markdown";
 import { groups, pageUrl, repoUrl } from "./src/docs";
+import { ponchoMarkdown } from "./src/lib/poncho-markdown";
 
 /** Public origin. Override with SITE_URL (the Pages project sets it for production). */
 const site = process.env.SITE_URL || "https://recall.edheltzel.codes";
@@ -39,7 +39,7 @@ export default defineConfig({
     nimbus(nimbusConfig, {
       validateMdx: false,
       markdown: {
-        hastPlugins: [tableScroll()],
+        hastPlugins: [ponchoMarkdown],
       },
     }),
   ],

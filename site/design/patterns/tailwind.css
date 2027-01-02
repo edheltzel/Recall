@@ -1,5 +1,6 @@
 @import "./tokens.css";
 @import "./patterns.css";
+@import "./document.css";
 
 @theme inline {
   --color-page: var(--page);

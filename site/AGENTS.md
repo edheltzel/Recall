@@ -9,10 +9,11 @@ The public site at https://recall.edheltzel.codes: the landing page at `/` and t
 ## Ownership
 
 - `src/pages/index.astro`, `src/layouts/Landing.astro`, `src/components/landing/`, `src/styles/landing/`, `src/scripts/`, `src/site.ts`, `public/loop/`, `public/og.png` — the landing page, its design and artwork. `scripts/og.py` regenerates `public/og.png`.
-- `design/patterns/` is the shared pattern code the landing page is built from; [its README](design/patterns/README.md) covers use. Design documents (the system rules, rendered guide and alignment prompt) live in the local `.agents/atlas/specs/site-design/`, never in `site/`.
+- `design/patterns/` is an adopted copy of [Poncho](https://github.com/edheltzel/Poncho), Ed's shared design system (rules: https://poncho.edheltzel.codes/DESIGN.md); `VERSION` names the copied release. Update it by copying Poncho's `patterns/` over it, keeping our `tokens.css` and leaving out its README. Other design documents live in the local `.agents/atlas/specs/site-design/`, never in `site/`.
+- `src/lib/poncho-markdown.ts` turns the docs' plain Markdown tables, GitHub alerts and bold-lead quotes into Poncho components at build time; `src/styles/prose.css` draws Shiki code blocks the same way.
 - `src/docs.ts` — the only list of published docs: file, URL, sidebar group and label.
 - `src/lib/docs-loader.ts` — reads those files from `../docs` at build time (title from the first `#` heading, meta description from the first prose paragraph, GitHub-relative links rewritten to site or GitHub URLs).
-- `src/pages/docs/[...slug].astro` — the docs route; the rest of `src/` (layouts, `components/ui/`, `pages/`, `styles/globals.css`) is the Nimbus starter, branded.
+- `src/pages/docs/[...slug].astro` — the docs route; the rest of `src/` (layouts, `components/ui/`, `pages/`, `styles/globals.css`) is the Nimbus starter, drawn with Poncho. Docs keep Nimbus's sidebar layout.
 - `public/_redirects` — Cloudflare Pages redirects for URLs from the earlier site.
 - `public/_headers` — Cloudflare Pages response headers (HSTS, Permissions-Policy, immutable cache for `/_astro/*`).
 - `scripts/unshallow.mjs` — runs before every build (`prebuild`) and fetches full git history when the clone is shallow, so pages get sitemap `lastmod` and "Last updated"; it keeps going without dates when the fetch fails.
@@ -24,8 +25,8 @@ The public site at https://recall.edheltzel.codes: the landing page at `/` and t
 - Docs content lives only in `../docs/*.md`. Never copy a doc into `site/`. Publish a doc by adding it to `src/docs.ts`; never publish `docs/AGENTS.md`, `docs/agents/`, `docs/adr/`, `docs/benchmarks/`, `docs/hosts/FOR_*.md`, `docs/releasing.md`, or `.agents/`.
 - Docs stay GitHub-friendly: no frontmatter, relative links, one `#` title. The loader adapts them; never add site-only syntax to `docs/`.
 - A page's URL is its `id` in `src/docs.ts`. Renaming one needs a `public/_redirects` entry.
-- Theme choice is shared across landing and docs through `localStorage["recall-theme"]`. Keep the pre-paint scripts: landing validates Auto and handles blocked storage, while Nimbus defaults to light without JavaScript and updates `data-theme` with `data-mode` before paint and on navigation. Import only the token layers into docs.
-- Copy shared patterns from MailClerk. Never patch `design/patterns/patterns.css` here. The Astro slots compose the landing page; only `design/patterns/tokens.css` maps roles to the Recall palette in `src/styles/landing/tokens.css`. Never replace or reskin the finished header illustration during a system update.
+- Theme choice is shared across landing and docs through `localStorage["recall-theme"]`. Keep the pre-paint scripts: landing validates Auto and handles blocked storage, while Nimbus defaults to light without JavaScript and updates `data-theme` with `data-mode` before paint and on navigation.
+- Never edit the copied pattern files; change shared patterns in Poncho first. Only `design/patterns/tokens.css` is ours: it maps Poncho's roles to the Recall palette in `src/styles/landing/tokens.css`. In docs, import `patterns.css` and `document.css` in the `components` layer so Nimbus utilities still win. Never replace or redraw the finished header illustration during a system update.
 - Card sounds are opt-in per page. Only a direct interaction with the catalog can play a cue. Keep automatic rotation, hover and page load silent; the controls must also work without Web Audio.
 - The homepage card file (`src/components/landing/CardFile.astro`) illustrates the terminal example, not a live database. Keep both tied to the same records in `src/pages/index.astro`. The first match must render without JavaScript; `src/scripts/hero.ts` adds navigation and pauses rotation for reduced motion and offscreen figures. `scripts/install-box.mjs` checks playback, audio opt-in, keyboard selection, fallback content, and mobile focus order against the built page.
 

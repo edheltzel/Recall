@@ -1,0 +1,7 @@
+---
+import { chipGlyph, chipLabel, type StatusChipProps } from '../document';
+type Props = StatusChipProps;
+const { tone, label } = Astro.props;
+const text = chipLabel({ tone, label });
+---
+<span class="doc-chip" data-tone={tone}><svg class="doc-chip__glyph" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d={chipGlyph[tone]} /></svg>{text}</span>

@@ -1,0 +1,7 @@
+---
+import { resolveId, type TimelineProps } from '../document';
+type Props = TimelineProps;
+const { label, id } = Astro.props;
+const bid = resolveId('timeline', id, label);
+---
+<ol class="doc-timeline" id={bid} data-block-id={bid} data-block="timeline" aria-label={label}><slot /></ol>

@@ -1,0 +1,5 @@
+---
+interface Props { file?: string; lang?: string }
+const { file, lang } = Astro.props;
+---
+{file || lang ? <figcaption class="doc-code__head"><span class="doc-code__file">{file ?? ''}</span><span class="doc-code__lang">{lang ?? ''}</span></figcaption> : null}

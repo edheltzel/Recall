@@ -1,0 +1,10 @@
+---
+import { resolveId, statusLabel, type StepProps } from '../document';
+type Props = StepProps;
+const { title, status, id } = Astro.props;
+const bid = resolveId('step', id, title);
+---
+<li class="doc-step" id={bid} data-block-id={bid} data-block="step" data-status={status}>
+  <p class="doc-step__title"><span class="doc-step__name">{title}</span>{status ? <span class="doc-step__status">{statusLabel[status]}</span> : null}</p>
+  <div class="doc-step__body"><slot /></div>
+</li>

@@ -1,0 +1,11 @@
+---
+import { diffLines, resolveId, type DiffProps } from '../document';
+import CodeHead from './CodeHead.astro';
+type Props = DiffProps;
+const { patch, file, id } = Astro.props;
+const bid = resolveId('diff', id, `${file ?? ''}|${patch}`);
+---
+<figure class="doc-code doc-diff" id={bid} data-block-id={bid} data-block="diff">
+  <CodeHead file={file} lang="diff" />
+  <pre class="doc-code__pre" tabindex="0"><code>{diffLines(patch).map((line) => (line.kind === 'add' ? <ins class="doc-code__line" data-kind="add">{`${line.text}\n`}</ins> : line.kind === 'del' ? <del class="doc-code__line" data-kind="del">{`${line.text}\n`}</del> : <span class="doc-code__line" data-kind={line.kind}>{`${line.text}\n`}</span>))}</code></pre>
+</figure>

@@ -1,0 +1,14 @@
+---
+import { blockSeed, isIsoDate, resolveId, statusLabel, type EventProps } from '../document';
+type Props = EventProps;
+const { date, title, status, id } = Astro.props;
+const bid = resolveId('event', id, blockSeed(date, title));
+---
+<li class="doc-event" id={bid} data-block-id={bid} data-block="event" data-status={status}>
+  <p class="doc-event__head">
+    {isIsoDate(date) ? <time class="doc-event__date" datetime={date}>{date}</time> : <span class="doc-event__date">{date}</span>}
+    <span class="doc-event__title">{title}</span>
+    {status ? <span class="doc-event__status">{statusLabel[status]}</span> : null}
+  </p>
+  <div class="doc-event__body"><slot /></div>
+</li>

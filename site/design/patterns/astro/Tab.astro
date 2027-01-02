@@ -1,0 +1,10 @@
+---
+import { resolveId, type TabProps } from '../document';
+type Props = TabProps;
+const { label, id } = Astro.props;
+const bid = resolveId('tab', id, label);
+---
+<section class="doc-tab" id={bid} data-block-id={bid} data-block="tab" aria-labelledby={`${bid}-label`}>
+  <p class="doc-tab__label" id={`${bid}-label`}>{label}</p>
+  <div class="doc-tab__body"><slot /></div>
+</section>

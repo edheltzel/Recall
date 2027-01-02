@@ -12,7 +12,7 @@ svg { flex-shrink: 0; }
 
 .column { width: 100%; max-width: calc(var(--column-max) + 2 * var(--gutter)); margin-inline: auto; padding-inline: var(--gutter); }
 .section { padding-block: var(--section-space); }
-.section > * + * { margin-top: var(--stack); }
+.section > :not(:first-child) { margin-top: var(--stack); }
 
 .eyebrow { margin: 0; font-family: var(--font-mono); font-size: 11.5px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
 .eyebrow--ink { color: var(--ink); }
