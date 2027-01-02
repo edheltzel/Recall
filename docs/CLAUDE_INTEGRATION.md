@@ -37,7 +37,7 @@ The plugin exposes every Recall operation: `memory_search`, `memory_hybrid_searc
 
 They query and write the same SQLite store as the CLI.
 
-The bundled `.mcp.json` carries no `env` block, so the server resolves its database from `RECALL_DB_PATH` in Claude's environment, falling back to `~/.agents/Recall/recall.db`. Export `RECALL_DB_PATH` in your shell when the store lives elsewhere.
+The bundled `.mcp.json` carries no `env` block, so the server resolves its database from `RECALL_DB_PATH` in Claude's environment, falling back to `~/.agents/Recall/recall.db`. Export `RECALL_DB_PATH` in your shell when the store lives elsewhere. Before moving an existing database, follow the [plugin preflight for `recall migrate`](cli-reference.md#migrate).
 
 ## Migrating an existing install
 

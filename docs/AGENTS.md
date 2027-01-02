@@ -25,7 +25,7 @@ User-facing published documentation: installation, CLI / MCP / agent-skill refer
 
 ## Work Guidance
 
-- Start troubleshooting docs from `recall doctor` output.
+- Start troubleshooting docs from `recall doctor` output. Keep database relocation and rollback guidance in `cli-reference.md#migrate`; link host guides there.
 - `cli-reference.md#export-learnings-to-obsidian` owns the windowed Markdown export contract; `agent-skills.md#do-recall-obsidian` documents its explicit-only skill. Published docs are consumed directly by the site.
 
 ## Verification

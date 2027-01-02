@@ -4,8 +4,10 @@
 
 import { empryoMigrationBlock } from '../../lib/empryo-mcp.js';
 import { closeDb, getDbPath } from '../db/connection.js';
-import { existsSync, mkdirSync, statSync, lstatSync, copyFileSync, renameSync, readFileSync } from 'fs';
+import { existsSync, mkdirSync, statSync, lstatSync, copyFileSync, readFileSync, realpathSync } from 'fs';
 import { basename, dirname, isAbsolute, join } from 'path';
+import { randomUUID } from 'crypto';
+import { renameExclusive } from '../lib/rename-exclusive.js';
 import { recallUserHome } from '../lib/runtime-paths.js';
 import { execFileSync } from 'child_process';
 import { configurableHosts, type McpConfigTarget } from '../hosts/index.js';
@@ -53,7 +55,7 @@ const MOVED_SIDECARS = ['-wal', '-shm'] as const;
 const BLOCKING_FLAGS = 0x2 | 0x4 | 0x00020000 | 0x00040000;
 
 function refuseDestination(path: string): never {
-  console.error(`Error: destination already exists and is non-empty: ${path}`);
+  console.error(`Error: destination already exists: ${path}`);
   console.error('Refusing to overwrite. Delete the file or choose a different path.');
   process.exit(1);
 }
@@ -94,29 +96,40 @@ function commitBlocked(path: string): string | undefined {
   return undefined;
 }
 
-function detectConfigs(home: string): McpConfigTarget[] {
-  return configurableHosts.flatMap(host => host.mcpConfigTargets(home));
+type ConfigFile = { path: string; targets: McpConfigTarget[] };
+
+/** Hosts can share one config through symlinks; each real file gets one patch and one write. */
+function detectConfigs(home: string): ConfigFile[] {
+  const files = new Map<string, ConfigFile>();
+  for (const target of configurableHosts.flatMap(host => host.mcpConfigTargets(home))) {
+    const real = existsSync(target.path) ? realpathSync(target.path) : target.path;
+    const file = files.get(real) ?? { path: target.path, targets: [] };
+    file.targets.push(target);
+    files.set(real, file);
+  }
+  return [...files.values()];
 }
 
 type ConfigPatchResult =
-  | { status: 'changed'; config: Record<string, unknown> }
+  | { status: 'changed'; config: Record<string, unknown>; original: string }
   | { status: 'skipped'; reason: string }
   | { status: 'error'; reason: string };
 
 type PreparedConfigPatch = {
-  target: McpConfigTarget;
+  target: ConfigFile;
   result: ConfigPatchResult;
 };
 
 type StagedWrite = {
   path: string;
+  original: string;
   write: StagedFileWrite;
 };
 
 type AgeScriptRewrite =
   | { kind: 'absent' }
   | { kind: 'unchanged' }
-  | { kind: 'changed'; text: string }
+  | { kind: 'changed'; text: string; original: string }
   | { kind: 'error'; reason: string };
 
 function parseAgeDbAssignment(line: string): string | undefined {
@@ -162,14 +175,38 @@ function rewriteAgeScript(text: string, dbPath: string): AgeScriptRewrite {
   if (parsed === undefined || found < 0) return { kind: 'error', reason: 'wrapper has no RECALL_DB_PATH assignment' };
   if (parsed === dbPath) return { kind: 'unchanged' };
   lines[found] = `export RECALL_DB_PATH='${dbPath.replaceAll("'", "'\\''")}'`;
-  return { kind: 'changed', text: `${lines.join('\n')}${endsWithNewline ? '\n' : ''}` };
+  return { kind: 'changed', original: text, text: `${lines.join('\n')}${endsWithNewline ? '\n' : ''}` };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function prepareConfigPatch(target: McpConfigTarget, newDbPath: string): ConfigPatchResult {
+function patchEntry(parsed: Record<string, unknown>, envPath: string[], newDbPath: string):
+  { status: 'changed' } | { status: 'skipped' | 'error'; reason: string } {
+  let node = parsed;
+  for (let i = 0; i < envPath.length - 1; i++) {
+    const next = node[envPath[i]];
+    if (next === undefined) return { status: 'skipped', reason: 'recall-memory entry absent' };
+    if (!isRecord(next)) return { status: 'error', reason: 'invalid recall-memory config' };
+    node = next;
+  }
+
+  const envKey = envPath[envPath.length - 1];
+  const currentEnv = node[envKey];
+  if (currentEnv !== undefined && !isRecord(currentEnv)) {
+    return { status: 'error', reason: 'invalid recall-memory environment' };
+  }
+  const env = currentEnv ?? {};
+  if (env.RECALL_DB_PATH === newDbPath) return { status: 'skipped', reason: 'already up-to-date' };
+
+  env.RECALL_DB_PATH = newDbPath;
+  if ('MEM_DB_PATH' in env) delete env.MEM_DB_PATH;
+  node[envKey] = env;
+  return { status: 'changed' };
+}
+
+function prepareConfigPatch(target: ConfigFile, newDbPath: string): ConfigPatchResult {
   if (!existsSync(target.path)) return { status: 'skipped', reason: 'not present' };
   let raw: string;
   try {
@@ -184,7 +221,7 @@ function prepareConfigPatch(target: McpConfigTarget, newDbPath: string): ConfigP
     return { status: 'error', reason: `invalid JSONC: ${(e as Error).message}` };
   }
   if (!isRecord(parsed)) return { status: 'error', reason: 'invalid JSONC root' };
-  if (target.host === 'claude') {
+  if (target.targets.some(({ host }) => host === 'claude')) {
     try {
       validateClaudeConfigShape(parsed);
     } catch (e) {
@@ -192,27 +229,15 @@ function prepareConfigPatch(target: McpConfigTarget, newDbPath: string): ConfigP
     }
   }
 
-  let node = parsed;
-  for (let i = 0; i < target.envPath.length - 1; i++) {
-    const next = node[target.envPath[i]];
-    if (next === undefined) return { status: 'skipped', reason: 'recall-memory entry absent' };
-    if (!isRecord(next)) return { status: 'error', reason: 'invalid recall-memory config' };
-    node = next;
+  let changed = false;
+  let reason = '';
+  for (const { envPath } of target.targets) {
+    const entry = patchEntry(parsed, envPath, newDbPath);
+    if (entry.status === 'error') return { status: 'error', reason: entry.reason };
+    if (entry.status === 'changed') changed = true;
+    else if (!changed) reason = entry.reason;
   }
-
-  const envKey = target.envPath[target.envPath.length - 1];
-  const currentEnv = node[envKey];
-  if (currentEnv !== undefined && !isRecord(currentEnv)) {
-    return { status: 'error', reason: 'invalid recall-memory environment' };
-  }
-  const env = currentEnv ?? {};
-  const existing = env.RECALL_DB_PATH;
-  if (existing === newDbPath) return { status: 'skipped', reason: 'already up-to-date' };
-
-  env.RECALL_DB_PATH = newDbPath;
-  if ('MEM_DB_PATH' in env) delete env.MEM_DB_PATH;
-  node[envKey] = env;
-  return { status: 'changed', config: parsed };
+  return changed ? { status: 'changed', config: parsed, original: raw } : { status: 'skipped', reason };
 }
 
 export function runMigrate(opts: MigrateOptions, home = recallUserHome()): void {
@@ -250,10 +275,7 @@ export function runMigrate(opts: MigrateOptions, home = recallUserHome()): void 
     process.exit(1);
   }
 
-  if (existsSync(dest)) {
-    const st = statSync(dest);
-    if (st.size > 0) refuseDestination(dest);
-  }
+  if (pathExists(dest)) refuseDestination(dest);
   const sidecar = existingDestinationSidecar(dest);
   if (sidecar) refuseDestination(sidecar);
 
@@ -267,6 +289,14 @@ export function runMigrate(opts: MigrateOptions, home = recallUserHome()): void 
 
   // Close our own connection before moving the file.
   closeDb();
+
+  for (const host of configurableHosts) {
+    const reason = host.migrationBlocker?.(home, dest);
+    if (reason) {
+      console.error(`Error: ${reason}`);
+      process.exit(1);
+    }
+  }
 
   const targets = detectConfigs(home);
   const patches: PreparedConfigPatch[] = targets.map(target => ({
@@ -300,7 +330,7 @@ export function runMigrate(opts: MigrateOptions, home = recallUserHome()): void 
 
   // Build the pre-migrate snapshot path under the install root.
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19).replace('T', '_').replace(/-/g, '');
-  const snapshotDir = join(home, '.agents', 'Recall', 'backups', stamp, 'pre-migrate');
+  const snapshotDir = join(home, '.agents', 'Recall', 'backups', `${stamp}-${randomUUID()}`, 'pre-migrate');
 
   console.log('Plan:');
   console.log(`  1. snapshot source + configs to ${snapshotDir}`);
@@ -309,9 +339,8 @@ export function runMigrate(opts: MigrateOptions, home = recallUserHome()): void 
     if (existsSync(src + ext)) console.log(`  3. move ${src + ext} → ${dest + ext}`);
   }
   let configIdx = 4;
-  for (const t of targets) {
-    if (!existsSync(t.path)) continue;
-    console.log(`  ${configIdx++}. patch RECALL_DB_PATH in ${t.path}`);
+  for (const { target, result } of patches) {
+    if (result.status === 'changed') console.log(`  ${configIdx++}. patch RECALL_DB_PATH in ${target.path}`);
   }
   if (ageRewrite.kind === 'changed') {
     console.log(`  ${configIdx++}. patch RECALL_DB_PATH in ${ageScript}`);
@@ -341,30 +370,22 @@ export function runMigrate(opts: MigrateOptions, home = recallUserHome()): void 
   console.log(`✓ Snapshot: ${snapshotDir}`);
 
   const staged: StagedWrite[] = [];
-  for (const patch of patches) {
-    if (patch.result.status !== 'changed') continue;
+  function stage(path: string, original: string, prepare: () => StagedFileWrite) {
     try {
-      staged.push({
-        path: patch.target.path,
-        write: stageJsonAtomic(patch.target.path, patch.result.config),
-      });
+      staged.push({ path, original, write: prepare() });
     } catch (error) {
       for (const item of staged) item.write.cleanup();
-      console.error(`Error: cannot stage ${patch.target.path} (${error instanceof Error ? error.message : String(error)})`);
+      console.error(`Error: cannot stage ${path} (${error instanceof Error ? error.message : String(error)})`);
       process.exit(1);
     }
   }
+  for (const { target, result } of patches) {
+    if (result.status !== 'changed') continue;
+    stage(target.path, result.original, () => stageJsonAtomic(target.path, result.config));
+  }
   if (ageRewrite.kind === 'changed') {
-    try {
-      staged.push({
-        path: ageScript,
-        write: stageFileAtomic(ageScript, ageRewrite.text),
-      });
-    } catch (error) {
-      for (const item of staged) item.write.cleanup();
-      console.error(`Error: cannot stage ${ageScript} (${error instanceof Error ? error.message : String(error)})`);
-      process.exit(1);
-    }
+    const { original, text } = ageRewrite;
+    stage(ageScript, original, () => stageFileAtomic(ageScript, text));
   }
 
   for (const patch of staged) {
@@ -382,24 +403,24 @@ export function runMigrate(opts: MigrateOptions, home = recallUserHome()): void 
 
   // 2. Move DB + sidecars. Roll renames and already-committed configs back on failure.
   const movedExts: string[] = [];
-  const committedConfigs: { path: string; bytes: Buffer; mode: number }[] = [];
-  let dbMoved = false;
+  const committedConfigs: { path: string; bytes: Buffer; mode: number; write: StagedFileWrite }[] = [];
   try {
     mkdirSync(dirname(dest), { recursive: true });
-    renameSync(src, dest);
-    dbMoved = true;
-    for (const ext of MOVED_SIDECARS) {
-      if (existsSync(src + ext)) {
-        renameSync(src + ext, dest + ext);
-        movedExts.push(ext);
-      }
+    for (const ext of ['', ...MOVED_SIDECARS]) {
+      if (ext && !existsSync(src + ext)) continue;
+      renameExclusive(src + ext, dest + ext);
+      movedExts.push(ext);
+    }
+    for (const ext of DEST_SIDECARS) {
+      if (!movedExts.includes(ext) && pathExists(dest + ext)) throw new Error(`unexpected sidecar: ${dest}${ext}`);
     }
     console.log(`✓ Moved DB: ${dest}`);
 
     // 3. Patch configs, then the age wrapper. Record pre-commit bytes so a later commit can be undone.
     for (const patch of staged) {
       const path = patch.write.target;
-      const prior = { path, bytes: readFileSync(path), mode: statSync(path).mode };
+      const prior = { path, bytes: readFileSync(path), mode: statSync(path).mode, write: patch.write };
+      if (!prior.bytes.equals(Buffer.from(patch.original))) throw new Error(`config changed during migration: ${path}`);
       if (migrateTestHooks.failCommitPath === patch.path) throw new Error('injected commit failure');
       patch.write.commit();
       committedConfigs.push(prior);
@@ -408,25 +429,33 @@ export function runMigrate(opts: MigrateOptions, home = recallUserHome()): void 
     }
   } catch (error) {
     const problems = [error instanceof Error ? error.message : String(error)];
-    for (const ext of movedExts.reverse()) {
-      try { renameSync(dest + ext, src + ext); }
-      catch (rollbackError) {
-        const message = rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
-        problems.push(`failed to move sidecar back from ${dest}${ext} (${message})`);
+    let databaseAtSource = false;
+    try {
+      for (const ext of movedExts) {
+        if (pathExists(src + ext)) throw new Error(`source was recreated: ${src}${ext}`);
       }
+      for (const ext of movedExts.reverse()) renameExclusive(dest + ext, src + ext);
+      databaseAtSource = true;
+      problems.push(`the database is at ${src}; if you set RECALL_DB_PATH to ${dest} for this move, set it back before restarting any host`);
+    } catch (rollbackError) {
+      const message = rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
+      problems.push(`failed to move database files back from ${dest} (${message}); snapshot: ${snapshotDir}`);
+      // Configs follow the database: one restored to the old path would open whatever is there now.
+      const committed = new Set(committedConfigs.map(({ path }) => path));
+      const unwritten = staged.map(({ write }) => write.target).filter(path => !committed.has(path));
+      if (committed.size) problems.push(`migration wrote ${dest} to: ${[...committed].join(', ')}`);
+      if (unwritten.length) problems.push(`migration did not change: ${unwritten.join(', ')}`);
+      problems.push(`check that RECALL_DB_PATH is ${dest} in each of them before restarting any host`);
     }
-    if (dbMoved) {
-      try { renameSync(dest, src); }
-      catch (rollbackError) {
-        const message = rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
-        problems.push(`failed to move database back from ${dest} (${message})`);
-      }
-    }
-    for (const prior of committedConfigs.reverse()) {
+    for (const prior of databaseAtSource ? committedConfigs.reverse() : []) {
       try {
         const restore = stageFileAtomic(prior.path, prior.bytes, prior.mode);
-        try { restore.commit(); }
-        finally { restore.cleanup(); }
+        try {
+          if (!prior.write.matchesTarget()) throw new Error('config changed after migration write');
+          restore.commit();
+        } finally {
+          restore.cleanup();
+        }
       } catch (rollbackError) {
         const message = rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
         problems.push(`failed to restore ${prior.path} (${message})`);
@@ -445,7 +474,7 @@ export function runMigrate(opts: MigrateOptions, home = recallUserHome()): void 
 
   console.log('');
   console.log('Migration complete.');
-  const configuredHosts = [...new Set(targets.filter(t => existsSync(t.path)).map(t => t.host))];
+  const configuredHosts = [...new Set(targets.filter(t => existsSync(t.path)).flatMap(t => t.targets.map(({ host }) => host)))];
   if (configuredHosts.length > 0) {
     console.log(`Restart ${configuredHosts.join(' / ')} so their MCP servers reload with the new path.`);
   }
