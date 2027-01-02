@@ -4,7 +4,7 @@
 
 import { empryoMigrationBlock } from '../../lib/empryo-mcp.js';
 import { closeDb, getDbPath } from '../db/connection.js';
-import { existsSync, mkdirSync, statSync, lstatSync, copyFileSync, readFileSync } from 'fs';
+import { existsSync, mkdirSync, statSync, lstatSync, copyFileSync, readFileSync, realpathSync } from 'fs';
 import { basename, dirname, isAbsolute, join } from 'path';
 import { randomUUID } from 'crypto';
 import { renameExclusive } from '../lib/rename-exclusive.js';
@@ -97,7 +97,14 @@ function commitBlocked(path: string): string | undefined {
 }
 
 function detectConfigs(home: string): McpConfigTarget[] {
-  return configurableHosts.flatMap(host => host.mcpConfigTargets(home));
+  // Hosts can share one config through symlinks; patch each real file once.
+  const unique = new Map<string, McpConfigTarget>();
+  for (const target of configurableHosts.flatMap(host => host.mcpConfigTargets(home))) {
+    const path = existsSync(target.path) ? realpathSync(target.path) : target.path;
+    const key = JSON.stringify([path, target.envPath]);
+    if (!unique.has(key)) unique.set(key, target);
+  }
+  return [...unique.values()];
 }
 
 type ConfigPatchResult =

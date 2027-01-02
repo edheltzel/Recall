@@ -305,6 +305,34 @@ describe('recall migrate', () => {
     expect(parsed.mcpServers['recall-memory'].env.RECALL_DB_PATH).toBe(destDb);
   });
 
+  test('patches one config shared by two hosts once', () => {
+    const config = join(tempDir, '.claude.json');
+    const pi = join(tempDir, '.pi', 'agent', 'mcp.json');
+    mkdirSync(dirname(pi), { recursive: true });
+    writeFileSync(config, JSON.stringify({
+      mcpServers: { 'recall-memory': { env: { RECALL_DB_PATH: srcDb } } },
+    }));
+    symlinkSync(config, pi);
+
+    runMigrate({ to: destDb }, tempDir);
+
+    expect(JSON.parse(readFileSync(pi, 'utf-8')).mcpServers['recall-memory'].env.RECALL_DB_PATH).toBe(destDb);
+    expect(existsSync(srcDb)).toBe(false);
+  });
+
+  test('moves a symlinked database as a link, never as a second name for the same file', () => {
+    const real = join(tempDir, 'real.db');
+    writeFileSync(real, readFileSync(srcDb));
+    rmSync(srcDb);
+    symlinkSync(real, srcDb);
+
+    runMigrate({ to: destDb }, tempDir);
+
+    expect(lstatSync(destDb).isSymbolicLink()).toBe(true);
+    expect(statSync(real).nlink).toBe(1);
+    expect(existsSync(srcDb)).toBe(false);
+  });
+
   test('rejects malformed host config before moving the database', () => {
     const settings = join(tempDir, '.claude', 'settings.json');
     mkdirSync(join(tempDir, '.claude'), { recursive: true });

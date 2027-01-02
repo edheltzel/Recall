@@ -22,7 +22,7 @@ Not owned here: lifecycle hooks (`hooks/` — standalone, must NOT import from `
 - Empryo uses name-based MCP lookup, not a static array index. Keep doctor read-only. Block migration at preflight for registered Empryo servers; do not add them to the config writer.
 
 - Runtime is Bun. Use `bun:sqlite` directly; never a Node SQLite driver. Shebang `#!/usr/bin/env bun`.
-- Keep `bun:sqlite` and the CLI migration helper’s `bun:ffi` external in tsup; the build step rewrites the `node` shebang to `bun`.
+- Build is tsup → ESM with `--external bun:sqlite`; the build step rewrites the `node` shebang to `bun`.
 - DB lives at `~/.agents/Recall/recall.db` (override `RECALL_DB_PATH`; legacy `MEM_DB_PATH` accepted). WAL mode. FTS5 with sync triggers — keep table defs and triggers in `db/schema.ts` aligned.
 - DB-path resolution lives in `db/connection.ts` for the CLI and `hooks/lib/db-path.ts` for hooks. Import the hook resolver for shared logic; never fork the logic.
 - Extractor config is resolved in `hooks/lib/` and re-exported from here. Curated LoA (`loa`, dump extraction, conversation-import extraction) allowlist is `fabric` only. Do not parse `config.json` a second time.
