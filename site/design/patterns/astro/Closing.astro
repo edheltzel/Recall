@@ -1,0 +1,8 @@
+---
+interface Props { line: string }
+const { line } = Astro.props;
+---
+<div class="closing">
+  <p class="display-3">{line}</p>
+  <slot />
+</div>

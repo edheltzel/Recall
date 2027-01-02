@@ -1,0 +1,10 @@
+---
+import { blockSeed, resolveId, toneLabel, type CalloutProps } from '../document';
+type Props = CalloutProps;
+const { tone = 'note', title, id } = Astro.props;
+const bid = resolveId('callout', id, blockSeed(tone, title));
+---
+<div class="doc-callout" id={bid} data-block-id={bid} data-block="callout" data-tone={tone} role="note">
+  <p class="doc-callout__head"><span class="doc-callout__tone">{toneLabel[tone]}</span>{title ? <span class="doc-callout__title">{title}</span> : null}</p>
+  <div class="doc-callout__body"><slot /></div>
+</div>

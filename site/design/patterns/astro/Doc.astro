@@ -1,0 +1,6 @@
+---
+import type { DocProps } from '../document';
+type Props = DocProps;
+const { id } = Astro.props;
+---
+<article class="doc" id={id}><slot /></article>

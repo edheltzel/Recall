@@ -1,0 +1,16 @@
+---
+interface Props { eyebrow: string }
+const { eyebrow } = Astro.props;
+---
+<section class="hero">
+  <div class="hero__field dots dots-fade" aria-hidden="true"></div>
+  <div class="column hero__copy">
+    <p class="eyebrow">{eyebrow}</p>
+    <h1 class="display-1"><slot name="title" /></h1>
+    <div class="hero__row">
+      <p class="lede"><slot name="lede" /></p>
+      <div class="hero__cta"><slot name="cta" /></div>
+    </div>
+  </div>
+  {Astro.slots.has('art') && <div class="column hero__art"><div><slot name="art" /></div></div>}
+</section>

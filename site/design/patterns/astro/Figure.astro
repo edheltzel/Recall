@@ -1,0 +1,10 @@
+---
+import { resolveId, type FigureProps } from '../document';
+type Props = FigureProps;
+const { caption, number, id } = Astro.props;
+const bid = resolveId('figure', id, caption);
+---
+<figure class="doc-figure" id={bid} data-block-id={bid} data-block="figure" style={number ? `counter-set:figure ${number}` : undefined}>
+  <div class="doc-figure__body"><slot /></div>
+  <figcaption><span class="doc-figure__n">{number ? `Figure ${number}` : null}</span>{caption}</figcaption>
+</figure>

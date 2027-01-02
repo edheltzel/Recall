@@ -1,0 +1,14 @@
+---
+import { toneStatus, trendArrow, trendLabel, type StatProps } from '../document';
+import StatusChip from './StatusChip.astro';
+type Props = StatProps;
+const { label, value, delta, tone, status, trend } = Astro.props;
+---
+<div class="doc-stat" data-tone={tone}>
+  <dt>{label}</dt>
+  <dd class="doc-stat__value">{value}</dd>
+  {tone ? <dd class="doc-stat__status"><StatusChip tone={tone} label={status ?? toneStatus[tone]} /></dd> : null}
+  {trend ? (
+    <dd class="doc-stat__delta"><span class="doc-stat__trend" aria-hidden="true">{trendArrow[trend]}</span> {trendLabel[trend]}{delta ? `, ${delta}` : ''}</dd>
+  ) : delta ? <dd class="doc-stat__delta">{delta}</dd> : null}
+</div>

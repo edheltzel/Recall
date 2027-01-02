@@ -1,0 +1,7 @@
+---
+import { resolveId, type StepsProps } from '../document';
+type Props = StepsProps;
+const { label, id } = Astro.props;
+const bid = resolveId('steps', id, label);
+---
+<ol class="doc-steps" id={bid} data-block-id={bid} data-block="steps" aria-label={label}><slot /></ol>

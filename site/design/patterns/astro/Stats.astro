@@ -1,0 +1,9 @@
+---
+import { resolveId, type StatsProps } from '../document';
+type Props = StatsProps;
+const { label, id } = Astro.props;
+const bid = resolveId('stats', id, label);
+---
+<div class="doc-stats" id={bid} data-block-id={bid} data-block="stats" role="group" aria-label={label}>
+  <dl class="doc-stats__list"><slot /></dl>
+</div>

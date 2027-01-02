@@ -1,0 +1,10 @@
+---
+import { resolveId, type TabsProps } from '../document';
+type Props = TabsProps;
+const { label, id } = Astro.props;
+const bid = resolveId('tabs', id, label);
+---
+<poncho-tabs class="doc-tabs" id={bid} data-block-id={bid} data-block="tabs" data-label={label}>
+  <p class="doc-tabs__label">{label}</p>
+  <slot />
+</poncho-tabs>

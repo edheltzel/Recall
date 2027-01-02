@@ -1,0 +1,13 @@
+---
+interface Props { items: { title: string; body: string }[]; columns?: 2 | 4; mark?: 'number' | 'section' }
+const { items, columns = 4, mark = 'number' } = Astro.props;
+---
+<ol class={`cells cells--${columns}`}>
+  {items.map((item, i) => (
+    <li class="cell">
+      <div class="cell__top"><span>{mark === 'section' ? `§${i + 1}` : String(i + 1).padStart(2, '0')}</span></div>
+      <h3>{item.title}</h3>
+      <p>{item.body}</p>
+    </li>
+  ))}
+</ol>

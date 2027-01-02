@@ -1,0 +1,13 @@
+---
+interface Props { nav: { href: string; label: string }[] }
+const { nav } = Astro.props;
+---
+<header class="site-header">
+  <div class="column site-header__bar">
+    <slot name="brand" />
+    <nav aria-label="Sections" class="site-header__nav">
+      {nav.map((item) => <a href={item.href} class="tab">{item.label}</a>)}
+    </nav>
+    <div class="site-header__actions"><slot name="actions" /></div>
+  </div>
+</header>

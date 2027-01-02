@@ -1,0 +1,12 @@
+---
+import { codeLines, resolveId, type CodeProps } from '../document';
+import CodeHead from './CodeHead.astro';
+type Props = CodeProps;
+const { code, lang, file, highlight = [], id } = Astro.props;
+const bid = resolveId('code', id, `${file ?? ''}|${code}`);
+const marks = new Set(highlight);
+---
+<figure class="doc-code" id={bid} data-block-id={bid} data-block="code">
+  <CodeHead file={file} lang={lang} />
+  <pre class="doc-code__pre" tabindex="0"><code>{codeLines(code).map((line, i) => (marks.has(i + 1) ? <mark class="doc-code__line">{`${line}\n`}</mark> : <span class="doc-code__line">{`${line}\n`}</span>))}</code></pre>
+</figure>

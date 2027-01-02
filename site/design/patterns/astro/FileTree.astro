@@ -1,0 +1,10 @@
+---
+import { resolveId, treeSeed, type FileTreeProps } from '../document';
+import FileTreeList from './FileTreeList.astro';
+type Props = FileTreeProps;
+const { entries, label, id } = Astro.props;
+const bid = resolveId('tree', id, `${label}|${treeSeed(entries)}`);
+---
+<div class="doc-tree" id={bid} data-block-id={bid} data-block="tree" role="group" aria-label={label}>
+  <FileTreeList entries={entries} />
+</div>

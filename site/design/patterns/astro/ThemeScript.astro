@@ -1,0 +1,6 @@
+---
+interface Props { storageKey: string }
+const { storageKey } = Astro.props;
+const code = `try{var t=localStorage.getItem(${JSON.stringify(storageKey)});if(!t)t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t}catch(e){}`;
+---
+<script is:inline set:html={code}></script>

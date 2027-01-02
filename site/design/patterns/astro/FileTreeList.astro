@@ -1,0 +1,14 @@
+---
+import type { TreeEntry } from '../document';
+interface Props { entries: TreeEntry[] }
+const { entries } = Astro.props;
+---
+<ul class="doc-tree__list">
+  {entries.map((entry) => (
+    <li>
+      <span class="doc-tree__name" data-kind={entry.children ? 'dir' : 'file'}>{entry.name}</span>
+      {entry.note ? <span class="doc-tree__note">{entry.note}</span> : null}
+      {entry.children?.length ? <Astro.self entries={entry.children} /> : null}
+    </li>
+  ))}
+</ul>

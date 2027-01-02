@@ -3,50 +3,68 @@ import Base from '../layouts/Landing.astro';
 import ThemeToggle from '../components/landing/ThemeToggle.astro';
 import CardFile from '../components/landing/CardFile.astro';
 import Cmd from '../components/landing/Cmd.astro';
-import { docsHref, installCommand, installHref, repoHref, siteDescription, siteName, supportedHosts } from '../site';
+import SiteHeader from '../../design/patterns/astro/SiteHeader.astro';
+import Hero from '../../design/patterns/astro/Hero.astro';
+import Section from '../../design/patterns/astro/Section.astro';
+import Cells from '../../design/patterns/astro/Cells.astro';
+import Closing from '../../design/patterns/astro/Closing.astro';
+import SiteFooter from '../../design/patterns/astro/SiteFooter.astro';
+import { docsHref, installCommand, installHref, repoHref, siteName, supportedHosts } from '../site';
+import { pages, pageUrl } from '../docs';
 import '../styles/landing/landing.css';
 
 const query = 'recall search "auth"';
 const records = [
-  { id: 142, type: 'decision', slot: 9, text: 'Use session cookies, not JWTs, for the admin API' },
+  {
+    id: 142, type: 'decision', slot: 9,
+    text: 'Use session cookies, not JWTs, for the admin API',
+    reason: 'revocation must be instant; one server, no token refresh',
+  },
   { id: 87, type: 'learning', slot: 20, text: 'Auth middleware must run before the rate limiter' },
 ];
+const nav = [
+  { href: '#how', label: 'How it works' },
+  { href: '#search', label: 'Example' },
+  { href: '#data', label: 'Your data' },
+  { href: '#install', label: 'Setup' },
+  { href: docsHref, label: 'Docs' },
+];
 const steps = [
-  { name: 'Capture', text: 'Hooks save each session as it happens, no commands needed.' },
-  { name: 'Distill', text: 'Decisions, learnings, and breadcrumbs are extracted into one local SQLite file with full-text search.' },
-  { name: 'Inject at session start', text: 'Your identity and the top-ranked records load into the next session, so the agent starts informed.' },
+  { title: 'Capture', body: 'On supported hosts, a hook saves the conversation as you work.' },
+  { title: 'Distill', body: 'Recall pulls out the decisions, lessons and unfinished tasks worth keeping.' },
+  { title: 'Index', body: 'SQLite indexes each record so you can search by the words you remember.' },
+  { title: 'Resume', body: 'At session start, compatible agents load your identity and relevant records.' },
 ];
-const starts = [
-  { title: 'Install guide', text: 'Source checkout, verify, and seed your identity.', href: installHref },
-  { title: 'Docs', text: 'Core loop, CLI, MCP tools, and supported hosts.', href: docsHref },
+const safeguards = [
+  { title: 'Local storage', body: 'Your conversations and records live in a SQLite file on your machine.' },
+  { title: 'Offline search', body: 'Keyword search runs against that file. It needs no model or API key.' },
+  { title: 'Model choice', body: 'Extraction can send text to Claude. Choose a local Ollama model to process it on your machine.' },
+  { title: 'Keep your records', body: 'Uninstalling Recall leaves the database in place unless you explicitly request a purge.' },
 ];
-const pad = (n: number) => String(n).padStart(2, '0');
+const hosts = supportedHosts.map(label => {
+  const page = pages.find(p => p.id.startsWith('integrations/') && p.label === label);
+  return { label, href: page ? pageUrl(page) : installHref };
+});
 ---
 
 <Base title="Recall: Episodic Memory for AI Coding Agents" description="Recall gives agents episodic memory of past sessions, plus the notes you choose to save. Local, persistent memory for AI coding agents.">
-  <div class="cb">
-    <a class="skip" href="#content">Skip to content</a>
-    <main id="content">
-      <header class="top">
-        <a class="word" href="/"><i></i>{siteName}</a>
-        <nav class="mono" aria-label="Primary">
-          <a href={docsHref}>Docs</a>
-          <a href={repoHref}>GitHub</a>
-          <ThemeToggle />
-        </nav>
-      </header>
-      <div class="hero" id="install">
-        <div class="copy">
-          <h1>Episodic memory for your coding agents</h1>
-          <p class="sub">{siteDescription}</p>
-        </div>
-        <div class="setup">
-          <div class="console">
-            <div class="crow"><span class="lab"><b>1</b> Install</span><Cmd command={installCommand} /></div>
-          </div>
-          <p class="hint">Needs Bun. Then run <code>recall doctor</code> to verify.</p>
-        </div>
-        <div class="cta"><a class="btn" href={installHref}>Install guide</a><a class="ghost" href={repoHref}>GitHub</a></div>
+  <a class="skip btn-primary" href="#content">Skip to content</a>
+  <SiteHeader nav={nav}>
+    <a slot="brand" class="wordmark" href="/">{siteName}</a>
+    <Fragment slot="actions">
+      <ThemeToggle />
+      <a class="btn-primary" href="#install">Install Recall</a>
+    </Fragment>
+  </SiteHeader>
+  <main id="content">
+    <Hero eyebrow="For your coding agents">
+      <Fragment slot="title">Episodic<br />memory.</Fragment>
+      <Fragment slot="lede">Recall gives your agents a searchable record of past sessions, kept in one local SQLite file. Search past decisions or pick up where you left off in a new session.</Fragment>
+      <Fragment slot="cta">
+        <a class="btn-primary btn-lg" href="#install">Install Recall <span aria-hidden="true">↓</span></a>
+        <a class="btn btn-lg" href="#how">How it works</a>
+      </Fragment>
+      <div slot="art" class="file-stage">
         <figure class="catalog iso-plate" aria-label="Example memory search">
           <div class="catalog-head">
             <span>Fig. 01</span>
@@ -84,72 +102,67 @@ const pad = (n: number) => String(n).padStart(2, '0');
           </figcaption>
         </figure>
       </div>
-      <div class="wrap">
-        <section id="how" aria-labelledby="how-title">
-          <div class="lhead">
-            <h2 id="how-title">Persistent memory across sessions</h2>
-            <p class="lead">Your session history stays in one local file after each session ends. You can also save notes on purpose, like a decision and why you made it, with <code>recall add</code>.</p>
-          </div>
-          <div class="flow flow3">
-            <ol class="track">
-              {steps.map((s, i) => (
-                <li class="fs" style={`--i:${i}`}>
-                  <span class="node" aria-hidden="true">{pad(i + 1)}</span>
-                  <article class="fc">
-                    <span class="fic" aria-hidden="true">
-                      <img class="icd" src={`/loop/icon-${pad(i + 1)}-d.png`} alt="" width="26" height="26" />
-                      <img class="icl" src={`/loop/icon-${pad(i + 1)}-l.png`} alt="" width="26" height="26" />
-                    </span>
-                    <div class="fb">
-                      <h3>{s.name}</h3>
-                      <p>{s.text}</p>
-                    </div>
-                  </article>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </section>
-        <section aria-labelledby="see-title">
-          <h2 id="see-title">See it work</h2>
-          <figure class="term">
-            <figcaption class="term-bar mono">terminal</figcaption>
-            <pre class="term-body" tabindex="0" aria-label="Example output of recall search auth"><code><span class="tp">$</span> {query}
+    </Hero>
 
-<span class="th">{records[0].type} #{records[0].id}</span>  <span class="tm">recall</span>
-  {records[0].text}
-  <span class="tm">why: revocation must be instant; one server, no token refresh</span>
+    <Section n="01" id="how" title="How it works" lede="Your session history stays in one local file after each session ends. You can also save a decision, and why you made it, with recall add.">
+      <div><Cells items={steps} /></div>
+    </Section>
 
-<span class="th">{records[1].type} #{records[1].id}</span>  <span class="tm">recall</span>
-  {records[1].text}
-  <span class="tm">{records.length} results</span></code></pre>
-          </figure>
-        </section>
-        <section aria-labelledby="hosts-title">
-          <h2 id="hosts-title">Works with</h2>
-          <ul class="hosts">
-            {supportedHosts.map((h) => <li>{h}</li>)}
-          </ul>
-        </section>
-        <section aria-labelledby="start-title">
-          <h2 id="start-title">Docs and install</h2>
-          <div class="shs">
-            {starts.map((s, i) => (
-              <a class="sh" href={s.href}><span class="shn">{pad(i + 1)}</span><b>{s.title}</b><span class="shd">{s.text}</span><i aria-hidden="true">→</i></a>
-            ))}
-          </div>
-        </section>
+    <Section n="02" id="search" title="Find a decision" lede="Why did we choose cookies instead of tokens? A search for “auth” brings back the decision and the reason behind it.">
+      <figure class="terminal paper-card">
+        <figcaption class="eyebrow">Example search <span class="stamp">{records.length} results</span></figcaption>
+        <pre aria-label="Example output of recall search auth"><code><strong>$ {query}</strong>{records.map(record => (
+          <Fragment>{'\n\n'}<strong>{record.type} #{record.id}</strong>  <span>recall</span>{'\n'}{record.text}{record.reason && <span>{'\n'}why: {record.reason}</span>}</Fragment>
+        ))}</code></pre>
+      </figure>
+    </Section>
+
+    <Section n="03" id="data" title="Your data" lede="Storing a conversation and asking a model to read it are separate choices.">
+      <div><Cells items={safeguards} columns={2} mark="section" /></div>
+    </Section>
+
+    <Section n="04" id="install" title="Install Recall" lede="Start with Git, Bun and Node.js with npm. For Claude Code, follow the plugin setup below instead of this command. After installation, run recall doctor.">
+      <Cmd command={installCommand} />
+      <div class="hosts">
+        <h3>Choose your host</h3>
+        <p>See the <a href={installHref}>installation guide</a> or choose a host for setup instructions.</p>
+        <ul class="tags">
+          {hosts.map(({ label, href }) => <li><a class="tag" href={href}>{label}</a></li>)}
+        </ul>
       </div>
-    </main>
-    <footer class="base">
-      <span>Recall is built by Ed Heltzel. Open source on GitHub.</span>
-      <nav aria-label="Footer"><a href={docsHref}>Docs</a><a href={repoHref}>GitHub</a></nav>
-    </footer>
-  </div>
+    </Section>
+    <div class="column section">
+      <Closing line="Take your decisions into the next session.">
+        <a class="btn-primary btn-lg" href={installHref}>Install Recall <span aria-hidden="true">→</span></a>
+      </Closing>
+    </div>
+  </main>
+  <SiteFooter>
+    <a slot="brand" class="wordmark" href="/">{siteName}</a>
+    Built by Ed Heltzel. <a href={docsHref}>Docs</a> · <a href={repoHref}>GitHub</a>
+  </SiteFooter>
 </Base>
 
 <script>
   import '../scripts/hero.ts';
+
+  const stage = document.querySelector('.file-stage')!;
+  requestAnimationFrame(() => requestAnimationFrame(() => stage.setAttribute('data-ready', '')));
+
+  const tabs = Array.from(document.querySelectorAll<HTMLAnchorElement>('.site-header__nav a[href^="#"]'));
+  const headings = tabs.map(tab => document.getElementById(tab.hash.slice(1))!);
+  let active = -1;
+  function updateTab() {
+    const atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
+    const current = atEnd ? tabs.length - 1 : headings.findLastIndex(h => h.getBoundingClientRect().top <= 128);
+    if (active === current) return;
+    tabs[active]?.removeAttribute('aria-current');
+    tabs[current]?.setAttribute('aria-current', 'page');
+    active = current;
+  }
+  updateTab();
+  window.addEventListener('scroll', updateTab, { passive: true });
+  window.addEventListener('resize', updateTab);
 
   for (const button of document.querySelectorAll<HTMLButtonElement>('.cmd .cp')) {
     const command = button.dataset.command ?? '';
