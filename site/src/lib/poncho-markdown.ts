@@ -45,33 +45,35 @@ export function ponchoTable(table: Node): Node {
  * (`> **First run?** …`) become Poncho callouts. Other quotes stay quotes.
  */
 export function ponchoCallout(quote: Node): Node | undefined {
-  const blocks = (quote.children ?? []).filter((child) => child.type === "element");
+  // Keep raw HTML nodes too; only the whitespace between blocks is dropped.
+  const blocks = (quote.children ?? []).filter((child) => child.type !== "text" || child.value?.trim());
   const [first, ...rest] = blocks;
   if (first?.tagName !== "p") return undefined;
   const [lead, ...inline] = first.children ?? [];
   let tone: Tone = "note";
-  let title = "";
+  let title: Node[] = [];
   let body: Node[];
   const alert = /^\s*\[!([A-Z]+)\]\s*/.exec(lead?.value ?? "");
   if (alert && alertTones[alert[1]]) {
     tone = alertTones[alert[1]];
     body = [text(lead.value!.slice(alert[0].length)), ...inline];
   } else if (lead?.tagName === "strong" && /[?:.!]\s*$/.test(textOf(lead))) {
-    title = textOf(lead).replace(/:\s*$/, "");
-    if (title === toneLabel.note) title = "";
+    const plain = textOf(lead).trim() === `${toneLabel.note}:` && !find(lead, "a").length;
+    title = plain ? [] : (lead.children ?? []);
     body = inline;
   } else if (lead?.tagName === "strong") {
     body = [lead, ...inline];
   } else {
     return undefined;
   }
-  const id = blockId("callout", blockSeed(tone, title, textOf(quote)));
+  const id = blockId("callout", blockSeed(tone, textOf(quote)));
   const head = [el("span", { className: ["doc-callout__tone"] }, [text(toneLabel[tone])])];
-  if (title) head.push(text(" "), el("span", { className: ["doc-callout__title"] }, [text(title)]));
+  if (title.length) head.push(text(" "), el("span", { className: ["doc-callout__title"] }, title));
+  const opening = body.some((node) => textOf(node).trim() || node.type !== "text") ? [el("p", {}, body)] : [];
   return el(
     "div",
     { className: ["doc-callout"], id, "data-block-id": id, "data-block": "callout", "data-tone": tone, role: "note" },
-    [el("p", { className: ["doc-callout__head"] }, head), el("div", { className: ["doc-callout__body"] }, [el("p", {}, body), ...rest])],
+    [el("p", { className: ["doc-callout__head"] }, head), el("div", { className: ["doc-callout__body"] }, [...opening, ...rest])],
   );
 }
 
