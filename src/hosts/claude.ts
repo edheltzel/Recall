@@ -48,10 +48,9 @@ export const CLAUDE_PLUGIN_ID = 'recall@recall-marketplace';
 export type ClaudePluginState = SharedClaudePluginState;
 
 /** Read Claude's own plugin state files; never shells out to the CLI. */
-export function claudePluginState(home: string): ClaudePluginState {
-  const paths = claudePaths(home);
-  const installedPlugins = readJsoncObjectState(join(paths.root, 'plugins', 'installed_plugins.json'));
-  const settings = installedPlugins === undefined ? undefined : readJsoncObjectState(paths.settings);
+export function claudePluginState(home: string, root = claudePaths(home).root): ClaudePluginState {
+  const installedPlugins = readJsoncObjectState(join(root, 'plugins', 'installed_plugins.json'));
+  const settings = installedPlugins === undefined ? undefined : readJsoncObjectState(join(root, 'settings.json'));
   return classifyClaudePluginState(installedPlugins, settings, CLAUDE_PLUGIN_ID);
 }
 
@@ -104,12 +103,30 @@ export function inspectClaudeCli(
   return { path, warnings };
 }
 
-/** `env.RECALL_DB_PATH` from a Claude settings file: undefined when unset, null when the file is unreadable. */
-function settingsDbPath(file: string): unknown {
+type DbSetting = { file: string; readable: boolean; path: unknown; enablesPlugin: boolean };
+
+/** The database and plugin choices one Claude settings file makes. */
+function readDbSetting(file: string): DbSetting {
   const state = readJsoncObjectState(file);
-  if (!state) return state;
-  const { env } = state;
-  return env && typeof env === 'object' && 'RECALL_DB_PATH' in env ? env.RECALL_DB_PATH : undefined;
+  const field = (name: string, key: string) => {
+    const group = state?.[name];
+    return group && typeof group === 'object' ? (group as Record<string, unknown>)[key] : undefined;
+  };
+  return {
+    file,
+    readable: state !== null,
+    path: field('env', 'RECALL_DB_PATH'),
+    enablesPlugin: field('enabledPlugins', CLAUDE_PLUGIN_ID) === true,
+  };
+}
+
+/** Settings of the current project and its parents, the only projects discoverable from here. */
+function projectDbSettings(): DbSetting[] {
+  const found: DbSetting[] = [];
+  for (let dir = process.cwd(); ; dir = dirname(dir)) {
+    for (const name of ['settings.local.json', 'settings.json']) found.push(readDbSetting(join(dir, '.claude', name)));
+    if (dir === dirname(dir)) return found;
+  }
 }
 
 export const claudeHost: NativeHostAdapter = {
@@ -117,24 +134,25 @@ export const claudeHost: NativeHostAdapter = {
   displayName: 'Claude Code',
   mcpConfigTargets: claudeMcpConfigTargets,
   migrationBlocker(home, destination) {
-    const { status } = claudePluginState(home);
-    if (status === 'unknown') return 'Cannot determine the Claude plugin state. Check the plugin registry and settings.';
-    if (status !== 'active') return;
-    const { settings } = claudePaths(home);
-    if (settingsDbPath(settings) !== destination) {
-      return `The active Claude plugin does not use user MCP entries. Set env.RECALL_DB_PATH in ${settings} to ${destination} before migrating.`;
-    }
-    // Project settings override the user file. Only the current project and its parents are discoverable.
-    for (let dir = process.cwd(); ; dir = dirname(dir)) {
-      for (const name of ['settings.local.json', 'settings.json']) {
-        const file = join(dir, '.claude', name);
-        const path = settingsDbPath(file);
-        if (path === null) return `Cannot read ${file}. Fix it before migrating.`;
-        if (path !== undefined && path !== destination) {
-          return `${file} sets env.RECALL_DB_PATH to another database and overrides your user settings. Change it to ${destination} or remove it before migrating.`;
-        }
+    const custom = process.env.CLAUDE_CONFIG_DIR;
+    for (const root of new Set([claudePaths(home).root, ...(custom ? [custom] : [])])) {
+      const { status } = claudePluginState(home, root);
+      if (status === 'absent') continue;
+      if (status === 'unknown') return `Cannot determine the Claude plugin state. Check the plugin registry and settings in ${root}.`;
+      const projects = projectDbSettings();
+      const unreadable = projects.find(({ readable }) => !readable);
+      if (unreadable) return `Cannot read ${unreadable.file}. Fix it before migrating.`;
+      // A project can turn on a plugin the user settings turn off.
+      if (status === 'disabled' && !projects.some(({ enablesPlugin }) => enablesPlugin)) continue;
+
+      const user = readDbSetting(join(root, 'settings.json'));
+      if (user.path !== destination) {
+        return `The active Claude plugin does not use user MCP entries. Set env.RECALL_DB_PATH in ${user.file} to ${destination} before migrating.`;
       }
-      if (dir === dirname(dir)) return;
+      const override = projects.find(({ path }) => path !== undefined && path !== destination);
+      if (override) {
+        return `${override.file} sets env.RECALL_DB_PATH to another database and overrides your user settings. Change it to ${destination} or remove it before migrating.`;
+      }
     }
   },
 };

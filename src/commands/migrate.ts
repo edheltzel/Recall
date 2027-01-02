@@ -96,15 +96,18 @@ function commitBlocked(path: string): string | undefined {
   return undefined;
 }
 
-function detectConfigs(home: string): McpConfigTarget[] {
-  // Hosts can share one config through symlinks; patch each real file once.
-  const unique = new Map<string, McpConfigTarget>();
+type ConfigFile = { path: string; targets: McpConfigTarget[] };
+
+/** Hosts can share one config through symlinks; each real file gets one patch and one write. */
+function detectConfigs(home: string): ConfigFile[] {
+  const files = new Map<string, ConfigFile>();
   for (const target of configurableHosts.flatMap(host => host.mcpConfigTargets(home))) {
-    const path = existsSync(target.path) ? realpathSync(target.path) : target.path;
-    const key = JSON.stringify([path, target.envPath]);
-    if (!unique.has(key)) unique.set(key, target);
+    const real = existsSync(target.path) ? realpathSync(target.path) : target.path;
+    const file = files.get(real) ?? { path: target.path, targets: [] };
+    file.targets.push(target);
+    files.set(real, file);
   }
-  return [...unique.values()];
+  return [...files.values()];
 }
 
 type ConfigPatchResult =
@@ -113,7 +116,7 @@ type ConfigPatchResult =
   | { status: 'error'; reason: string };
 
 type PreparedConfigPatch = {
-  target: McpConfigTarget;
+  target: ConfigFile;
   result: ConfigPatchResult;
 };
 
@@ -179,7 +182,31 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function prepareConfigPatch(target: McpConfigTarget, newDbPath: string): ConfigPatchResult {
+function patchEntry(parsed: Record<string, unknown>, envPath: string[], newDbPath: string):
+  { status: 'changed' } | { status: 'skipped' | 'error'; reason: string } {
+  let node = parsed;
+  for (let i = 0; i < envPath.length - 1; i++) {
+    const next = node[envPath[i]];
+    if (next === undefined) return { status: 'skipped', reason: 'recall-memory entry absent' };
+    if (!isRecord(next)) return { status: 'error', reason: 'invalid recall-memory config' };
+    node = next;
+  }
+
+  const envKey = envPath[envPath.length - 1];
+  const currentEnv = node[envKey];
+  if (currentEnv !== undefined && !isRecord(currentEnv)) {
+    return { status: 'error', reason: 'invalid recall-memory environment' };
+  }
+  const env = currentEnv ?? {};
+  if (env.RECALL_DB_PATH === newDbPath) return { status: 'skipped', reason: 'already up-to-date' };
+
+  env.RECALL_DB_PATH = newDbPath;
+  if ('MEM_DB_PATH' in env) delete env.MEM_DB_PATH;
+  node[envKey] = env;
+  return { status: 'changed' };
+}
+
+function prepareConfigPatch(target: ConfigFile, newDbPath: string): ConfigPatchResult {
   if (!existsSync(target.path)) return { status: 'skipped', reason: 'not present' };
   let raw: string;
   try {
@@ -194,7 +221,7 @@ function prepareConfigPatch(target: McpConfigTarget, newDbPath: string): ConfigP
     return { status: 'error', reason: `invalid JSONC: ${(e as Error).message}` };
   }
   if (!isRecord(parsed)) return { status: 'error', reason: 'invalid JSONC root' };
-  if (target.host === 'claude') {
+  if (target.targets.some(({ host }) => host === 'claude')) {
     try {
       validateClaudeConfigShape(parsed);
     } catch (e) {
@@ -202,27 +229,15 @@ function prepareConfigPatch(target: McpConfigTarget, newDbPath: string): ConfigP
     }
   }
 
-  let node = parsed;
-  for (let i = 0; i < target.envPath.length - 1; i++) {
-    const next = node[target.envPath[i]];
-    if (next === undefined) return { status: 'skipped', reason: 'recall-memory entry absent' };
-    if (!isRecord(next)) return { status: 'error', reason: 'invalid recall-memory config' };
-    node = next;
+  let changed = false;
+  let reason = '';
+  for (const { envPath } of target.targets) {
+    const entry = patchEntry(parsed, envPath, newDbPath);
+    if (entry.status === 'error') return { status: 'error', reason: entry.reason };
+    if (entry.status === 'changed') changed = true;
+    else if (!changed) reason = entry.reason;
   }
-
-  const envKey = target.envPath[target.envPath.length - 1];
-  const currentEnv = node[envKey];
-  if (currentEnv !== undefined && !isRecord(currentEnv)) {
-    return { status: 'error', reason: 'invalid recall-memory environment' };
-  }
-  const env = currentEnv ?? {};
-  const existing = env.RECALL_DB_PATH;
-  if (existing === newDbPath) return { status: 'skipped', reason: 'already up-to-date' };
-
-  env.RECALL_DB_PATH = newDbPath;
-  if ('MEM_DB_PATH' in env) delete env.MEM_DB_PATH;
-  node[envKey] = env;
-  return { status: 'changed', config: parsed, original: raw };
+  return changed ? { status: 'changed', config: parsed, original: raw } : { status: 'skipped', reason };
 }
 
 export function runMigrate(opts: MigrateOptions, home = recallUserHome()): void {
@@ -414,16 +429,23 @@ export function runMigrate(opts: MigrateOptions, home = recallUserHome()): void 
     }
   } catch (error) {
     const problems = [error instanceof Error ? error.message : String(error)];
+    let databaseAtSource = false;
     try {
       for (const ext of movedExts) {
         if (pathExists(src + ext)) throw new Error(`source was recreated: ${src}${ext}`);
       }
       for (const ext of movedExts.reverse()) renameExclusive(dest + ext, src + ext);
+      databaseAtSource = true;
     } catch (rollbackError) {
       const message = rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
       problems.push(`failed to move database files back from ${dest} (${message}); snapshot: ${snapshotDir}`);
+      // Configs follow the database: one restored to the old path would open whatever is there now.
+      const committed = new Set(committedConfigs.map(({ path }) => path));
+      const stale = staged.map(({ write }) => write.target).filter(path => !committed.has(path));
+      if (committed.size) problems.push(`already using ${dest}: ${[...committed].join(', ')}`);
+      if (stale.length) problems.push(`still using ${src}, set RECALL_DB_PATH to ${dest} in: ${stale.join(', ')}`);
     }
-    for (const prior of committedConfigs.reverse()) {
+    for (const prior of databaseAtSource ? committedConfigs.reverse() : []) {
       try {
         const restore = stageFileAtomic(prior.path, prior.bytes, prior.mode);
         try {
@@ -450,7 +472,7 @@ export function runMigrate(opts: MigrateOptions, home = recallUserHome()): void 
 
   console.log('');
   console.log('Migration complete.');
-  const configuredHosts = [...new Set(targets.filter(t => existsSync(t.path)).map(t => t.host))];
+  const configuredHosts = [...new Set(targets.filter(t => existsSync(t.path)).flatMap(t => t.targets.map(({ host }) => host)))];
   if (configuredHosts.length > 0) {
     console.log(`Restart ${configuredHosts.join(' / ')} so their MCP servers reload with the new path.`);
   }

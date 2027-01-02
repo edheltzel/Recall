@@ -247,6 +247,40 @@ describe('recall migrate', () => {
         process.chdir(previous);
       }
     });
+
+    test('a project that turns the plugin back on must also use the destination', () => {
+      const project = join(tempDir, 'project');
+      mkdirSync(join(project, '.claude'), { recursive: true });
+      writeFileSync(settings, JSON.stringify({ enabledPlugins: { [CLAUDE_PLUGIN_ID]: false }, env: { RECALL_DB_PATH: destDb } }));
+      writeFileSync(join(project, '.claude', 'settings.json'), JSON.stringify({
+        enabledPlugins: { [CLAUDE_PLUGIN_ID]: true }, env: { RECALL_DB_PATH: srcDb },
+      }));
+      const previous = process.cwd();
+      process.chdir(project);
+      try {
+        expect(() => withExitThrow(() => runMigrate({ to: destDb }, tempDir))).toThrow('exit:1');
+        expect(existsSync(srcDb)).toBe(true);
+      } finally {
+        process.chdir(previous);
+      }
+    });
+
+    test('a plugin in CLAUDE_CONFIG_DIR is checked too', () => {
+      const custom = join(tempDir, 'custom-claude');
+      mkdirSync(join(custom, 'plugins'), { recursive: true });
+      writeFileSync(join(custom, 'plugins', 'installed_plugins.json'), readFileSync(installed));
+      rmSync(installed);
+      const previous = process.env.CLAUDE_CONFIG_DIR;
+      process.env.CLAUDE_CONFIG_DIR = custom;
+      try {
+        expect(() => withExitThrow(() => runMigrate({ to: destDb }, tempDir))).toThrow('exit:1');
+        expect(capturedErr.join(' ')).toContain(join(custom, 'settings.json'));
+        expect(existsSync(srcDb)).toBe(true);
+      } finally {
+        if (previous === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+        else process.env.CLAUDE_CONFIG_DIR = previous;
+      }
+    });
   });
 
   test('patches Claude, OpenCode, and Pi JSONC registrations', () => {
@@ -332,18 +366,24 @@ describe('recall migrate', () => {
     expect(parsed.mcpServers['recall-memory'].env.RECALL_DB_PATH).toBe(destDb);
   });
 
-  test('patches one config shared by two hosts once', () => {
+  test('patches one config shared by three hosts in a single write', () => {
     const config = join(tempDir, '.claude.json');
     const pi = join(tempDir, '.pi', 'agent', 'mcp.json');
-    mkdirSync(dirname(pi), { recursive: true });
+    const openCode = join(tempDir, '.config', 'opencode', 'opencode.json');
     writeFileSync(config, JSON.stringify({
       mcpServers: { 'recall-memory': { env: { RECALL_DB_PATH: srcDb } } },
+      mcp: { 'recall-memory': { environment: { RECALL_DB_PATH: srcDb } } },
     }));
-    symlinkSync(config, pi);
+    for (const link of [pi, openCode]) {
+      mkdirSync(dirname(link), { recursive: true });
+      symlinkSync(config, link);
+    }
 
     runMigrate({ to: destDb }, tempDir);
 
-    expect(JSON.parse(readFileSync(pi, 'utf-8')).mcpServers['recall-memory'].env.RECALL_DB_PATH).toBe(destDb);
+    const parsed = JSON.parse(readFileSync(config, 'utf-8'));
+    expect(parsed.mcpServers['recall-memory'].env.RECALL_DB_PATH).toBe(destDb);
+    expect(parsed.mcp['recall-memory'].environment.RECALL_DB_PATH).toBe(destDb);
     expect(existsSync(srcDb)).toBe(false);
   });
 
@@ -433,6 +473,9 @@ describe('recall migrate', () => {
     expect(readFileSync(destDb, 'utf8')).toBe('fake-sqlite-bytes');
     expect(readFileSync(destDb + '-wal', 'utf8')).toBe('wal');
     expect(readFileSync(destDb + '-shm', 'utf8')).toBe('shm');
+    // The database stayed at the destination, so its config must not go back to the peer's file.
+    expect(JSON.parse(readFileSync(settings, 'utf8')).mcpServers['recall-memory'].env.RECALL_DB_PATH).toBe(destDb);
+    expect(capturedErr.join(' ')).toContain(`already using ${destDb}`);
   });
 
   test.each(['✓ Moved DB:', '✓ Patched'])('does not overwrite a host edit after %s', progress => {
